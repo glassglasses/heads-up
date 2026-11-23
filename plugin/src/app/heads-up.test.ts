@@ -1,5 +1,6 @@
 import { createMatcher, type LexiconAsset } from '@heads-up/detector';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { OrderRequest, OrderResult } from '../api.ts';
 import type { CardTimers } from '../cards/controller.ts';
 import type { QuoteView } from '../cards/format.ts';
 import type { SttHandlers } from '../stt/provider.ts';
@@ -24,6 +25,10 @@ const assets: LexiconAsset[] = [
 ];
 
 const noTimers: CardTimers = { setTimeout: () => 0, clearTimeout: () => {} };
+const noOrders = {
+  placeOrder: (): Promise<OrderResult> => Promise.resolve({ status: 'pending' }),
+  pollOrder: (): Promise<OrderResult> => Promise.resolve({ status: 'pending' }),
+};
 const settle = async () => {
   for (let i = 0; i < 10; i++) await Promise.resolve();
 };
@@ -49,7 +54,8 @@ describe('createHeadsUp', () => {
       display: { show: (text) => screens.push(text) },
       stt,
       matcher: createMatcher(assets),
-      api: { getQuote },
+      api: { getQuote, ...noOrders },
+      orderUsd: 50,
       setMic: (on) => {
         mic.push(on);
         return Promise.resolve(micResult);
@@ -98,7 +104,8 @@ describe('createHeadsUp', () => {
         stop: () => {},
       },
       matcher: createMatcher(assets),
-      api: { getQuote },
+      api: { getQuote, ...noOrders },
+      orderUsd: 50,
       setMic: () => Promise.resolve(true),
       timers: noTimers,
     });
@@ -135,7 +142,13 @@ describe('createHeadsUp', () => {
 });
 
 describe('createHeadsUp lifecycle', () => {
-  function rawApp(options: { micResults?: boolean[]; quote?: () => Promise<QuoteView> } = {}) {
+  function rawApp(
+    options: {
+      micResults?: boolean[];
+      quote?: () => Promise<QuoteView>;
+      placeOrder?: (request: OrderRequest) => Promise<OrderResult>;
+    } = {},
+  ) {
     let handlers: SttHandlers | null = null;
     const screens: string[] = [];
     const errors: string[] = [];
@@ -159,7 +172,10 @@ describe('createHeadsUp lifecycle', () => {
       matcher: createMatcher(assets),
       api: {
         getQuote: options.quote ?? (() => Promise.resolve({ price: 1, changePercent: 1 })),
+        placeOrder: options.placeOrder ?? noOrders.placeOrder,
+        pollOrder: noOrders.pollOrder,
       },
+      orderUsd: 50,
       setMic: () => Promise.resolve(micResults.shift() ?? true),
       onError: (err) => errors.push(err.message),
       timers,
@@ -223,7 +239,8 @@ describe('createHeadsUp lifecycle', () => {
       display: { show: () => {} },
       stt: { start: () => Promise.resolve(), sendPcm: () => {}, stop: () => {} },
       matcher: createMatcher(assets),
-      api: { getQuote: () => Promise.resolve({ price: 1, changePercent: 1 }) },
+      api: { getQuote: () => Promise.resolve({ price: 1, changePercent: 1 }), ...noOrders },
+      orderUsd: 50,
       setMic: (on) => {
         calls.push(on);
         return on ? new Promise((resolve) => (resolveMic = resolve)) : Promise.resolve(true);
@@ -268,5 +285,69 @@ describe('createHeadsUp lifecycle', () => {
     await settle();
     expect(screens.at(-1)).toContain('BTC');
     expect(screens.at(-1)).toContain('loading price...');
+  });
+});
+
+describe('createHeadsUp orders', () => {
+  const fill = { pair: 'SOLUSDT', qty: 0.25, avgPrice: 200, quoteSpent: 50, partial: false };
+
+  async function appWithCard(placeOrder: (r: OrderRequest) => Promise<OrderResult>) {
+    const screens: string[] = [];
+    const requests: OrderRequest[] = [];
+    const stt = createScriptedStt();
+    const app = createHeadsUp({
+      display: { show: (text) => screens.push(text) },
+      stt,
+      matcher: createMatcher(assets),
+      api: {
+        getQuote: () => Promise.resolve({ price: 187.4, changePercent: 6.2 }),
+        placeOrder: (request) => {
+          requests.push(request);
+          return placeOrder(request);
+        },
+        pollOrder: noOrders.pollOrder,
+      },
+      orderUsd: 50,
+      setMic: () => Promise.resolve(true),
+      timers: noTimers,
+      newId: () => 'card1',
+    });
+    await app.start();
+    stt.say('solana');
+    await settle();
+    return { app, screens, requests };
+  }
+
+  it('shows the buy hint on a live card', async () => {
+    const { screens } = await appWithCard(noOrders.placeOrder);
+    expect(screens.at(-1)).toContain('tap: buy $50 (testnet)');
+  });
+
+  it('confirms, then places one testnet order for the shown card', async () => {
+    const { app, screens, requests } = await appWithCard(() =>
+      Promise.resolve({ status: 'filled', fill }),
+    );
+    app.handleGesture('tap');
+    expect(screens.at(-1)).toContain('Buy $50 SOL on Binance testnet?');
+    app.handleGesture('tap');
+    await settle();
+    expect(requests).toEqual([{ cardId: 'card1', attempt: 1, pair: 'SOLUSDT', quoteUsd: 50 }]);
+    expect(screens.at(-1)).toContain('Filled 0.25 SOL');
+  });
+
+  it('cancels the confirm screen with a swipe and keeps the card', async () => {
+    const { app, screens, requests } = await appWithCard(noOrders.placeOrder);
+    app.handleGesture('tap');
+    app.handleGesture('swipe-down');
+    expect(requests).toEqual([]);
+    expect(screens.at(-1)).toContain('SOL   Solana');
+  });
+
+  it('does not order from a history card', async () => {
+    const { app, requests } = await appWithCard(noOrders.placeOrder);
+    app.handleGesture('swipe-down');
+    app.handleGesture('tap');
+    app.handleGesture('tap');
+    expect(requests).toEqual([]);
   });
 });

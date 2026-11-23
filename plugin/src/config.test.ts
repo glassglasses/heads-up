@@ -13,6 +13,15 @@ describe('readConfig', () => {
         VITE_API_BASE_URL: 'https://w.example/',
         VITE_APP_KEY: 'k',
       }),
-    ).toEqual({ sttMode: 'deepgram', apiBaseUrl: 'https://w.example', appKey: 'k' });
+    ).toMatchObject({ sttMode: 'deepgram', apiBaseUrl: 'https://w.example', appKey: 'k' });
+  });
+
+  it.each([
+    [undefined, 50],
+    ['25', 25],
+    ['1000', 50],
+    ['abc', 50],
+  ])('reads order amount %s as %s', (raw, expected) => {
+    expect(readConfig({ VITE_ORDER_USD: raw }).orderUsd).toBe(expected);
   });
 });

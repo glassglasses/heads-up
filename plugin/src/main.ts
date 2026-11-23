@@ -41,6 +41,7 @@ async function main() {
     stt,
     matcher: createMatcher([...lexicon]),
     api,
+    orderUsd: config.orderUsd,
     setMic: (on) =>
       config.sttMode === 'deepgram'
         ? bridge.audioControl(on, AudioInputSource.Glasses)
