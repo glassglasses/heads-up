@@ -7,7 +7,7 @@ Even Realities G2 plugin for the "Heads Up" hackathon (deadline 2026-11-29 23:59
 Node 24 is required (`.node-version`; with fnm: `eval "$(fnm env)" && fnm use 24`). pnpm version is pinned in `package.json`.
 
 - `pnpm install`
-- `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm format`, `pnpm format:check` (all run in CI)
+- `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm format` (writes files), `pnpm format:check` (CI runs format:check, lint, typecheck, test, build)
 - Plugin dev server: `pnpm --filter @heads-up/plugin dev` (port 5173)
 - Simulator: `pnpm --filter @heads-up/plugin simulate`, or with the automation API: `npx evenhub-simulator http://localhost:5173 --automation-port 9898` (then `GET /api/screenshot/glasses`, `POST /api/input {"action":"click"}`)
 - Worker: `pnpm --filter @heads-up/worker dev`; secrets in `worker/.dev.vars` (copy `.dev.vars.example`)
