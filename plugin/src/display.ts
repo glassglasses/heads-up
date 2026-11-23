@@ -44,21 +44,32 @@ export async function createDisplay(bridge: EvenAppBridge, initial: string): Pro
 
   const flush = async () => {
     timer = null;
-    if (pending === rendered) return;
-    rendered = pending;
-    await bridge.textContainerUpgrade(
+    const content = pending;
+    if (content === rendered) return;
+    const ok = await bridge.textContainerUpgrade(
       new TextContainerUpgrade({
         containerID: MAIN_CONTAINER_ID,
         containerName: MAIN_CONTAINER_NAME,
-        content: rendered,
+        content,
       }),
     );
+    if (!ok) throw new Error('textContainerUpgrade rejected');
+    rendered = content;
+  };
+
+  const schedule = () => {
+    timer ??= setTimeout(() => {
+      flush().catch((err: unknown) => {
+        console.error('display write failed', err);
+        schedule();
+      });
+    }, RENDER_DEBOUNCE_MS);
   };
 
   return {
     show(content) {
       pending = content;
-      timer ??= setTimeout(() => void flush(), RENDER_DEBOUNCE_MS);
+      schedule();
     },
   };
 }
