@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkApiBaseUrl, checkBuildEnv, findSecrets } from './package-checks.ts';
+import { checkApiBaseUrl, checkBuildEnv, findSecrets, secretValues } from './package-checks.ts';
 
 const manifest = {
   permissions: [{ name: 'network', whitelist: ['https://heads-up.example.workers.dev'] }],
@@ -32,7 +32,7 @@ describe('checkApiBaseUrl', () => {
 describe('findSecrets', () => {
   it('flags an Anthropic key', () => {
     expect(findSecrets('index.js', 'const k="sk-ant-api03-abcdefghijklmnopqrstuv"')).toEqual([
-      'index.js contains what looks like a Anthropic API key',
+      'index.js contains what looks like an Anthropic API key',
     ]);
   });
 
@@ -50,5 +50,31 @@ describe('checkBuildEnv', () => {
 
   it('rejects development defaults', () => {
     expect(checkBuildEnv({ VITE_APP_KEY: 'dev-key', VITE_STT_MODE: 'scripted' })).toHaveLength(2);
+  });
+});
+
+describe('secret values', () => {
+  it('collects secret-looking variables but not the shipped app key', () => {
+    expect(
+      secretValues({
+        VITE_APP_KEY: 'shipped-key',
+        DEEPGRAM_API_KEY: 'dg-secret-123',
+        PATH: '/bin',
+      }),
+    ).toEqual(['dg-secret-123']);
+  });
+
+  it('flags a bundle that contains a secret value under any name', () => {
+    expect(findSecrets('index.js', 'const x="dg-secret-123"', ['dg-secret-123'])).toEqual([
+      'index.js contains the value of a secret environment variable',
+    ]);
+  });
+});
+
+describe('credentials in the API URL', () => {
+  it('rejects user info', () => {
+    expect(checkApiBaseUrl('https://u:p@heads-up.example.workers.dev', manifest)).toContain(
+      'VITE_API_BASE_URL must not contain credentials',
+    );
   });
 });

@@ -21,6 +21,7 @@ export function checkApiBaseUrl(raw: string | undefined, manifest: Manifest): st
     return [`VITE_API_BASE_URL is not a URL: ${raw}`];
   }
   const problems: string[] = [];
+  if (url.username || url.password) problems.push('VITE_API_BASE_URL must not contain credentials');
   if (url.protocol !== 'https:') problems.push(`VITE_API_BASE_URL must use https: ${raw}`);
   if (LOCAL_HOSTS.has(url.hostname))
     problems.push(`VITE_API_BASE_URL points to this machine: ${raw}`);
@@ -46,8 +47,24 @@ export function checkBuildEnv(env: Record<string, string | undefined>): string[]
   return problems;
 }
 
-export function findSecrets(fileName: string, content: string): string[] {
-  return SECRET_PATTERNS.filter(([, pattern]) => pattern.test(content)).map(
-    ([label]) => `${fileName} contains what looks like a ${label}`,
+const SECRET_NAME = /(_KEY|_SECRET|_TOKEN)$/;
+const SHIPPED_KEYS = new Set(['VITE_APP_KEY']);
+const MIN_SECRET_LENGTH = 8;
+
+/** Values of secret-looking environment variables that must never appear in the bundle. */
+export function secretValues(env: Record<string, string | undefined>): string[] {
+  return Object.entries(env)
+    .filter(([name, value]) => SECRET_NAME.test(name) && !SHIPPED_KEYS.has(name) && value)
+    .map(([, value]) => value as string)
+    .filter((value) => value.length >= MIN_SECRET_LENGTH);
+}
+
+export function findSecrets(fileName: string, content: string, values: string[] = []): string[] {
+  const byPattern = SECRET_PATTERNS.filter(([, pattern]) => pattern.test(content)).map(
+    ([label]) => `${fileName} contains what looks like an ${label}`,
   );
+  const byValue = values.some((value) => content.includes(value))
+    ? [`${fileName} contains the value of a secret environment variable`]
+    : [];
+  return [...byPattern, ...byValue];
 }
