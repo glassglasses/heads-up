@@ -82,6 +82,21 @@ describe('GET /quote/:pair', () => {
     expect((await get('SOLUSDT')).status).toBe(200);
   });
 
+  it('rejects an empty or zero price as malformed', async () => {
+    fetcher.mockResolvedValueOnce(Response.json({ ...ticker, lastPrice: '' }));
+    fetcher.mockResolvedValueOnce(Response.json({ ...ticker, lastPrice: '0' }));
+    expect([(await get('SOLUSDT')).status, (await get('SOLUSDT')).status]).toEqual([502, 502]);
+  });
+
+  it('treats other Binance 400 errors as upstream failures', async () => {
+    fetcher.mockResolvedValueOnce(Response.json({ code: -1100 }, { status: 400 }));
+    expect((await get('SOLUSDT')).status).toBe(502);
+  });
+
+  it('rejects non-ASCII pairs', async () => {
+    expect((await get('%C3%9FUSDT')).status).toBe(400);
+  });
+
   it('answers 502 on a network failure', async () => {
     fetcher.mockRejectedValueOnce(new TypeError('network'));
     expect((await get('SOLUSDT')).status).toBe(502);

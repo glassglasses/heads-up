@@ -8,6 +8,7 @@ const QUOTE_CACHE_SIZE = 256;
 const UPSTREAM_TIMEOUT_MS = 5_000;
 const PAIR_PATTERN = /^[A-Z0-9]{2,20}USDT$/;
 const BINANCE_BAD_REQUEST = 400;
+const BINANCE_INVALID_SYMBOL = -1121;
 
 export interface Quote {
   pair: string;
@@ -29,11 +30,31 @@ interface BinanceTicker24h {
 
 type Lookup = { quote: Quote } | { error: 'unknown_pair' | 'market_upstream' };
 
+function decimal(value: unknown): number | null {
+  if (typeof value !== 'string' || value.trim() === '') return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
 function toQuote(pair: string, raw: BinanceTicker24h): Quote | null {
-  const numbers = [raw.lastPrice, raw.priceChangePercent, raw.highPrice, raw.lowPrice].map(Number);
-  if (numbers.some((n) => !Number.isFinite(n)) || typeof raw.closeTime !== 'number') return null;
-  const [price, changePercent, high, low] = numbers as [number, number, number, number];
-  return { pair, price, changePercent, high, low, closeTime: raw.closeTime };
+  const price = decimal(raw.lastPrice);
+  const changePercent = decimal(raw.priceChangePercent);
+  const high = decimal(raw.highPrice);
+  const low = decimal(raw.lowPrice);
+  if (price === null || price <= 0 || changePercent === null || high === null || low === null) {
+    return null;
+  }
+  if (!Number.isInteger(raw.closeTime)) return null;
+  return { pair, price, changePercent, high, low, closeTime: raw.closeTime as number };
+}
+
+async function isInvalidSymbol(res: Response): Promise<boolean> {
+  try {
+    const body = (await res.json()) as { code?: unknown };
+    return body.code === BINANCE_INVALID_SYMBOL;
+  } catch {
+    return false;
+  }
 }
 
 async function fetchQuote(fetcher: typeof fetch, pair: string): Promise<Lookup> {
@@ -41,7 +62,9 @@ async function fetchQuote(fetcher: typeof fetch, pair: string): Promise<Lookup> 
     const res = await fetcher(`${BINANCE_MARKET_DATA_URL}?symbol=${pair}`, {
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     });
-    if (res.status === BINANCE_BAD_REQUEST) return { error: 'unknown_pair' };
+    if (res.status === BINANCE_BAD_REQUEST && (await isInvalidSymbol(res))) {
+      return { error: 'unknown_pair' };
+    }
     if (!res.ok) {
       console.error('binance ticker failed', res.status);
       return { error: 'market_upstream' };
@@ -58,8 +81,11 @@ export function quoteRoute(fetcher: typeof fetch, now: () => number) {
   const cache = createTtlCache<Quote>(QUOTE_TTL_MS, QUOTE_CACHE_SIZE, now);
   const route = new Hono<AppEnv>();
   route.get('/quote/:pair', async (c) => {
-    const pair = c.req.param('pair').toUpperCase();
-    if (!PAIR_PATTERN.test(pair)) return c.json({ error: 'invalid_pair' }, 400);
+    const raw = c.req.param('pair');
+    if (!PAIR_PATTERN.test(raw.toUpperCase()) || !/^[A-Za-z0-9]+$/.test(raw)) {
+      return c.json({ error: 'invalid_pair' }, 400);
+    }
+    const pair = raw.toUpperCase();
     const cached = cache.get(pair);
     if (cached) return c.json(cached);
     const result = await fetchQuote(fetcher, pair);
