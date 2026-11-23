@@ -327,6 +327,18 @@ describe('createHeadsUp orders', () => {
     expect(screens.at(-1)).toContain('tap: buy $50 (testnet)');
   });
 
+  it('uses a changed amount on the hint and the next order', async () => {
+    const { app, screens, requests } = await appWithCard(() =>
+      Promise.resolve({ status: 'filled', fill }),
+    );
+    app.setOrderUsd(100);
+    expect(screens.at(-1)).toContain('tap: buy $100 (testnet)');
+    app.handleGesture('tap');
+    app.handleGesture('tap');
+    await settle();
+    expect(requests[0]?.quoteUsd).toBe(100);
+  });
+
   it('confirms, then places one testnet order for the shown card', async () => {
     const { app, screens, requests } = await appWithCard(() =>
       Promise.resolve({ status: 'filled', fill }),

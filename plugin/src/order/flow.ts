@@ -11,7 +11,8 @@ export type OrderView =
 
 export interface OrderFlowOptions {
   api: Pick<Api, 'placeOrder' | 'pollOrder'>;
-  quoteUsd: number;
+  /** Read when the confirm screen opens; that amount is the one sent. */
+  quoteUsd(): number;
   timers: CardTimers;
   onView(view: OrderView | null): void;
 }
@@ -89,14 +90,14 @@ export function createOrderFlow(options: OrderFlowOptions): OrderFlow {
     }, POLL_INTERVAL_MS);
   };
 
-  const submit = (card: Card) => {
+  const submit = (card: Card, quoteUsd: number) => {
     clearTimer();
     const mySession = session;
     const attempt = attempts.get(card.id) ?? 1;
     const clientOrderId = `${card.id}-${attempt}`;
     show({ kind: 'submitting', card });
     options.api
-      .placeOrder({ cardId: card.id, attempt, pair: card.pair, quoteUsd: options.quoteUsd })
+      .placeOrder({ cardId: card.id, attempt, pair: card.pair, quoteUsd })
       .then((result) => {
         if (mySession !== session) return;
         if (result.status === 'filled')
@@ -124,11 +125,11 @@ export function createOrderFlow(options: OrderFlowOptions): OrderFlow {
           closeLater();
           return;
         }
-        show({ kind: 'confirm', card, quoteUsd: options.quoteUsd });
+        show({ kind: 'confirm', card, quoteUsd: options.quoteUsd() });
         timer = options.timers.setTimeout(close, CONFIRM_TIMEOUT_MS);
         return;
       }
-      if (view.kind === 'confirm') submit(view.card);
+      if (view.kind === 'confirm') submit(view.card, view.quoteUsd);
       else if (CLOSABLE.has(view.kind)) close();
     },
     cancel() {

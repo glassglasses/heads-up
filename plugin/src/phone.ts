@@ -8,10 +8,13 @@ export interface PhoneScreen {
   onSay(handler: (text: string) => void): void;
   setMode(mode: ListeningMode): void;
   onModeChange(handler: (mode: ListeningMode) => void): void;
+  setOrderUsd(usd: number): void;
+  onOrderUsdChange(handler: (usd: number) => void): void;
 }
 
 export interface PhoneOptions {
   scripted: boolean;
+  orderAmounts: readonly number[];
 }
 
 const STYLES = `
@@ -67,6 +70,13 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
     el('option', { value: 'continuous', textContent: 'Listen continuously' }),
     el('option', { value: 'on-demand', textContent: 'Listen on demand (long press, 10 s)' }),
   ]);
+  const amountSelect = el(
+    'select',
+    {},
+    options.orderAmounts.map((usd) =>
+      el('option', { value: String(usd), textContent: '$' + String(usd) }),
+    ),
+  );
   const form = el('form', { hidden: !options.scripted }, [
     input,
     el('button', { type: 'submit', textContent: 'Say' }),
@@ -79,6 +89,7 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
       el('header', {}, [el('h1', { textContent: 'Heads Up' }), status]),
       transcript,
       el('label', { className: 'muted', textContent: 'Listening mode ' }, [modeSelect]),
+      el('label', { className: 'muted', textContent: 'Testnet order amount ' }, [amountSelect]),
       form,
       el('p', {
         className: 'muted',
@@ -94,6 +105,10 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
 
   let sayHandler: ((text: string) => void) | null = null;
   let modeHandler: ((mode: ListeningMode) => void) | null = null;
+  let amountHandler: ((usd: number) => void) | null = null;
+  amountSelect.addEventListener('change', () => {
+    amountHandler?.(Number(amountSelect.value));
+  });
   modeSelect.addEventListener('change', () => {
     const mode = modeSelect.value === 'on-demand' ? 'on-demand' : 'continuous';
     modeHandler?.(mode);
@@ -121,6 +136,12 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
     },
     onModeChange(handler) {
       modeHandler = handler;
+    },
+    setOrderUsd(usd) {
+      amountSelect.value = String(usd);
+    },
+    onOrderUsdChange(handler) {
+      amountHandler = handler;
     },
   };
 }

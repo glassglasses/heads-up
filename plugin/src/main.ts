@@ -3,7 +3,7 @@ import { AudioInputSource, waitForEvenAppBridge } from '@evenrealities/even_hub_
 import { createApi } from './api.ts';
 import { createHeadsUp } from './app/heads-up.ts';
 import { formatIdle } from './cards/format.ts';
-import { readConfig } from './config.ts';
+import { ORDER_AMOUNTS, readConfig, storedOrderUsd } from './config.ts';
 import { DEMO_MARKER_PREFIX, demoRequested, playDemo } from './demo.ts';
 import { createDisplay } from './display.ts';
 import { gestureOf } from './input.ts';
@@ -17,6 +17,7 @@ const EXIT_WITH_CONFIRMATION = 1;
 const TRANSCRIPT_KEEP_CHARS = 2_000;
 const ERROR_CHARS = 120;
 const MODE_KEY = 'listeningMode';
+const AMOUNT_KEY = 'orderUsd';
 const DISPLAY_LOG_PREFIX = '[heads-up display] ';
 const LATENCY_LOG_PREFIX = '[heads-up latency] ';
 const LATENCY_LOG_MS = 30_000;
@@ -25,7 +26,10 @@ const STORAGE_TIMEOUT_MS = 1_000;
 const config = readConfig(import.meta.env);
 const root = document.querySelector<HTMLElement>('#app');
 if (!root) throw new Error('#app not found');
-const phone = mountPhoneScreen(root, { scripted: config.sttMode === 'scripted' });
+const phone = mountPhoneScreen(root, {
+  scripted: config.sttMode === 'scripted',
+  orderAmounts: ORDER_AMOUNTS,
+});
 
 async function main() {
   if (!config.apiBaseUrl || !config.appKey) {
@@ -52,10 +56,17 @@ async function main() {
   if (scripted) phone.onSay((text) => scripted.say(text));
 
   let finalText = '';
-  const storedMode = await Promise.race([
-    bridge.getLocalStorage(MODE_KEY).catch(() => ''),
-    new Promise<string>((resolve) => setTimeout(() => resolve(''), STORAGE_TIMEOUT_MS)),
+  const readStored = (key: string) =>
+    Promise.race([
+      bridge.getLocalStorage(key).catch(() => ''),
+      new Promise<string>((resolve) => setTimeout(() => resolve(''), STORAGE_TIMEOUT_MS)),
+    ]);
+  const [storedMode, storedAmount] = await Promise.all([
+    readStored(MODE_KEY),
+    readStored(AMOUNT_KEY),
   ]);
+  const orderUsd = storedOrderUsd(storedAmount, config.orderUsd);
+  phone.setOrderUsd(orderUsd);
   const mode: ListeningMode = storedMode === 'on-demand' ? 'on-demand' : 'continuous';
   phone.setMode(mode);
 
@@ -77,7 +88,7 @@ async function main() {
     stt,
     matcher: createMatcher([...lexicon]),
     api,
-    orderUsd: config.orderUsd,
+    orderUsd,
     setMic: (on) =>
       config.sttMode === 'deepgram'
         ? bridge.audioControl(on, AudioInputSource.Glasses)
@@ -94,6 +105,11 @@ async function main() {
     },
     onError: (err) => phone.setStatus('error', err.message),
     onWarning: (err) => console.warn(err.message),
+  });
+
+  phone.onOrderUsdChange((usd) => {
+    app.setOrderUsd(usd);
+    void bridge.setLocalStorage(AMOUNT_KEY, String(usd)).catch(() => {});
   });
 
   phone.onModeChange((next) => {

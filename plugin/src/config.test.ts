@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readConfig } from './config.ts';
+import { readConfig, storedOrderUsd } from './config.ts';
 
 describe('readConfig', () => {
   it('defaults to scripted speech-to-text', () => {
@@ -23,5 +23,13 @@ describe('readConfig', () => {
     ['abc', 50],
   ])('reads order amount %s as %s', (raw, expected) => {
     expect(readConfig({ VITE_ORDER_USD: raw }).orderUsd).toBe(expected);
+  });
+
+  it.each([
+    ['100', 100],
+    ['', 50],
+    ['75', 50],
+  ])('reads stored amount %s as %s', (raw, expected) => {
+    expect(storedOrderUsd(raw, 50)).toBe(expected);
   });
 });

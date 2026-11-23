@@ -58,6 +58,7 @@ describe('createOrderFlow', () => {
   let placeResult: () => Promise<OrderResult>;
   let pollResult: () => Promise<OrderResult>;
   let flow: OrderFlow;
+  let amount: number;
 
   const kinds = () => views.map((v) => v?.kind ?? null);
 
@@ -69,6 +70,7 @@ describe('createOrderFlow', () => {
 
   beforeEach(() => {
     timers = new ManualTimers();
+    amount = 50;
     views = [];
     placed = [];
     polled = [];
@@ -85,7 +87,7 @@ describe('createOrderFlow', () => {
           return pollResult();
         },
       },
-      quoteUsd: 50,
+      quoteUsd: () => amount,
       timers,
       onView: (view) => views.push(view),
     });
@@ -116,6 +118,14 @@ describe('createOrderFlow', () => {
     expect(placed).toEqual([{ cardId: 'c0ffee', attempt: 1, pair: 'SOLUSDT', quoteUsd: 50 }]);
     expect(kinds()).toEqual(['confirm', 'submitting', 'filled']);
     expect(views.at(-1)).toMatchObject({ earlier: false });
+  });
+
+  it('sends the amount shown on the confirm screen, not a later setting', async () => {
+    flow.tap(card);
+    amount = 100;
+    flow.tap(card);
+    await settle();
+    expect([views[0], placed[0]?.quoteUsd]).toEqual([{ kind: 'confirm', card, quoteUsd: 50 }, 50]);
   });
 
   it('does not let the confirm timeout fire after submitting', async () => {
