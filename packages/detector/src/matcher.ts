@@ -9,6 +9,7 @@ export interface Detection {
   kind: AssetKind;
   alias: string;
   risk: AliasRisk;
+  fuzzy: boolean;
   wordIndex: number;
 }
 
@@ -22,9 +23,17 @@ interface AliasEntry {
   risk: AliasRisk;
 }
 
+interface Candidate {
+  entry: AliasEntry;
+  length: number;
+  fuzzy: boolean;
+}
+
 export const CONTEXT_WINDOW_WORDS = 12;
 const FUZZY_MIN_LENGTH = 7;
 const SINGLE_LETTER = /^[a-z]$/;
+const STANDALONE_LETTERS = new Set(['a', 'i']);
+const CONTRACTION = /['’](s|m|t|d|ll|re|ve)\b/gi;
 
 export const CONTEXT_WORDS: ReadonlySet<string> = new Set([
   'coin',
@@ -66,24 +75,33 @@ export const CONTEXT_WORDS: ReadonlySet<string> = new Set([
   'ath',
 ]);
 
+function mergeLetterRun(run: string[]): string[] {
+  if (run.length < 2 || run.every((letter) => STANDALONE_LETTERS.has(letter))) return run;
+  const [first, ...rest] = run;
+  if (first !== undefined && STANDALONE_LETTERS.has(first) && rest.length >= 2) {
+    return [first, rest.join('')];
+  }
+  return [run.join('')];
+}
+
 export function tokenize(text: string): string[] {
-  const words = normalize(text).split(' ').filter(Boolean);
-  const merged: string[] = [];
-  let letters = '';
-  const flushLetters = () => {
-    if (letters) merged.push(letters);
-    letters = '';
+  const words = normalize(text.replace(CONTRACTION, '')).split(' ').filter(Boolean);
+  const tokens: string[] = [];
+  let run: string[] = [];
+  const flushRun = () => {
+    tokens.push(...mergeLetterRun(run));
+    run = [];
   };
   for (const word of words) {
     if (SINGLE_LETTER.test(word)) {
-      letters += word;
+      run.push(word);
       continue;
     }
-    flushLetters();
-    merged.push(word);
+    flushRun();
+    tokens.push(word);
   }
-  flushLetters();
-  return merged;
+  flushRun();
+  return tokens;
 }
 
 function hasContext(words: string[], start: number, end: number): boolean {
@@ -103,29 +121,33 @@ export function createMatcher(assets: LexiconAsset[]): Matcher {
   let maxWords = 1;
   for (const asset of assets) {
     for (const alias of asset.aliases) {
-      if (exact.has(alias.text)) continue;
+      const key = tokenize(alias.text).join(' ');
+      if (!key || exact.has(key)) continue;
       const entry = { asset, text: alias.text, risk: alias.risk };
-      exact.set(alias.text, entry);
-      const wordCount = alias.text.split(' ').length;
+      exact.set(key, entry);
+      const wordCount = key.split(' ').length;
       maxWords = Math.max(maxWords, wordCount);
-      if (alias.risk === 'safe' && wordCount === 1 && alias.text.length >= FUZZY_MIN_LENGTH) {
+      if (alias.risk === 'safe' && wordCount === 1 && key.length >= FUZZY_MIN_LENGTH) {
         fuzzy.push(entry);
       }
     }
   }
 
-  const lookup = (words: string[], start: number): { entry: AliasEntry; length: number } | null => {
+  const candidatesAt = (words: string[], start: number): Candidate[] => {
+    const found: Candidate[] = [];
     for (let n = Math.min(maxWords, words.length - start); n >= 1; n--) {
       const entry = exact.get(words.slice(start, start + n).join(' '));
-      if (entry) return { entry, length: n };
+      if (entry) found.push({ entry, length: n, fuzzy: false });
     }
     const word = words[start];
-    if (word && word.length >= FUZZY_MIN_LENGTH - 1) {
+    if (found.length === 0 && word && word.length >= FUZZY_MIN_LENGTH) {
       const entry = fuzzy.find((f) => withinOneEdit(f.text, word));
-      if (entry) return { entry, length: 1 };
+      if (entry) found.push({ entry, length: 1, fuzzy: true });
     }
-    return null;
+    return found;
   };
+
+  const needsContext = (c: Candidate) => c.entry.risk === 'risky' || c.fuzzy;
 
   return {
     match(text) {
@@ -134,14 +156,15 @@ export function createMatcher(assets: LexiconAsset[]): Matcher {
       const detections: Detection[] = [];
       let i = 0;
       while (i < words.length) {
-        const found = lookup(words, i);
-        if (!found) {
+        const accepted = candidatesAt(words, i).find(
+          (c) => !needsContext(c) || hasContext(words, i, i + c.length),
+        );
+        if (!accepted) {
           i++;
           continue;
         }
-        const { entry, length } = found;
-        const accepted = entry.risk === 'safe' || hasContext(words, i, i + length);
-        if (accepted && !seen.has(entry.asset.symbol)) {
+        const { entry, length, fuzzy: isFuzzy } = accepted;
+        if (!seen.has(entry.asset.symbol)) {
           seen.add(entry.asset.symbol);
           detections.push({
             symbol: entry.asset.symbol,
@@ -150,6 +173,7 @@ export function createMatcher(assets: LexiconAsset[]): Matcher {
             kind: entry.asset.kind,
             alias: entry.text,
             risk: entry.risk,
+            fuzzy: isFuzzy,
             wordIndex: i,
           });
         }

@@ -136,6 +136,18 @@
     ]
   },
   {
+    "symbol": "PEPE",
+    "pair": "PEPEUSDT",
+    "name": "Pepe",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "pepe",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
     "symbol": "HYPE",
     "pair": "HYPEUSDT",
     "name": "Hyperliquid",
@@ -147,18 +159,6 @@
       },
       {
         "text": "hype",
-        "risk": "risky"
-      }
-    ]
-  },
-  {
-    "symbol": "PEPE",
-    "pair": "PEPEUSDT",
-    "name": "Pepe",
-    "kind": "crypto",
-    "aliases": [
-      {
-        "text": "pepe",
         "risk": "risky"
       }
     ]
@@ -476,22 +476,6 @@
     ]
   },
   {
-    "symbol": "QNT",
-    "pair": "QNTUSDT",
-    "name": "Quant",
-    "kind": "crypto",
-    "aliases": [
-      {
-        "text": "quant",
-        "risk": "risky"
-      },
-      {
-        "text": "qnt",
-        "risk": "safe"
-      }
-    ]
-  },
-  {
     "symbol": "GOOGL",
     "pair": "GOOGLBUSDT",
     "name": "Alphabet",
@@ -508,6 +492,22 @@
       {
         "text": "google",
         "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "QNT",
+    "pair": "QNTUSDT",
+    "name": "Quant",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "quant",
+        "risk": "risky"
+      },
+      {
+        "text": "qnt",
+        "risk": "safe"
       }
     ]
   },
@@ -644,22 +644,6 @@
     ]
   },
   {
-    "symbol": "TSLA",
-    "pair": "TSLABUSDT",
-    "name": "Tesla",
-    "kind": "stock",
-    "aliases": [
-      {
-        "text": "tesla",
-        "risk": "safe"
-      },
-      {
-        "text": "tsla",
-        "risk": "safe"
-      }
-    ]
-  },
-  {
     "symbol": "LISTA",
     "pair": "LISTAUSDT",
     "name": "Lista DAO",
@@ -671,6 +655,22 @@
       },
       {
         "text": "lista",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "TSLA",
+    "pair": "TSLABUSDT",
+    "name": "Tesla",
+    "kind": "stock",
+    "aliases": [
+      {
+        "text": "tesla",
+        "risk": "safe"
+      },
+      {
+        "text": "tsla",
         "risk": "safe"
       }
     ]
@@ -1492,18 +1492,6 @@
     ]
   },
   {
-    "symbol": "ORCA",
-    "pair": "ORCAUSDT",
-    "name": "Orca",
-    "kind": "crypto",
-    "aliases": [
-      {
-        "text": "orca",
-        "risk": "risky"
-      }
-    ]
-  },
-  {
     "symbol": "EIGEN",
     "pair": "EIGENUSDT",
     "name": "EigenCloud",
@@ -1524,6 +1512,18 @@
     ]
   },
   {
+    "symbol": "ORCA",
+    "pair": "ORCAUSDT",
+    "name": "Orca",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "orca",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
     "symbol": "BARD",
     "pair": "BARDUSDT",
     "name": "Lombard",
@@ -1540,22 +1540,6 @@
     ]
   },
   {
-    "symbol": "AAPL",
-    "pair": "AAPLBUSDT",
-    "name": "Apple",
-    "kind": "stock",
-    "aliases": [
-      {
-        "text": "apple",
-        "risk": "risky"
-      },
-      {
-        "text": "aapl",
-        "risk": "safe"
-      }
-    ]
-  },
-  {
     "symbol": "STX",
     "pair": "STXUSDT",
     "name": "Stacks",
@@ -1567,6 +1551,22 @@
       },
       {
         "text": "stx",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "AAPL",
+    "pair": "AAPLBUSDT",
+    "name": "Apple",
+    "kind": "stock",
+    "aliases": [
+      {
+        "text": "apple",
+        "risk": "risky"
+      },
+      {
+        "text": "aapl",
         "risk": "safe"
       }
     ]
@@ -1664,6 +1664,18 @@
     ]
   },
   {
+    "symbol": "PLUME",
+    "pair": "PLUMEUSDT",
+    "name": "Plume",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "plume",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
     "symbol": "BABA",
     "pair": "BABABUSDT",
     "name": "Alibaba",
@@ -1675,18 +1687,6 @@
       },
       {
         "text": "baba",
-        "risk": "risky"
-      }
-    ]
-  },
-  {
-    "symbol": "PLUME",
-    "pair": "PLUMEUSDT",
-    "name": "Plume",
-    "kind": "crypto",
-    "aliases": [
-      {
-        "text": "plume",
         "risk": "risky"
       }
     ]
@@ -1883,7 +1883,7 @@
     "aliases": [
       {
         "text": "lighter",
-        "risk": "safe"
+        "risk": "risky"
       },
       {
         "text": "lit",

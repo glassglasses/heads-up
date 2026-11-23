@@ -58,7 +58,21 @@ describe('tokenize', () => {
   });
 
   it('keeps ordinary words apart', () => {
-    expect(tokenize("Nvidia's earnings")).toEqual(['nvidia', 's', 'earnings']);
+    expect(tokenize("Nvidia's earnings")).toEqual(['nvidia', 'earnings']);
+  });
+});
+
+describe('tokenize edge cases', () => {
+  it('keeps the article a apart from a spelled ticker', () => {
+    expect(tokenize('I want to buy a b t c')).toEqual(['i', 'want', 'to', 'buy', 'a', 'btc']);
+  });
+
+  it('drops contraction tails before merging letters', () => {
+    expect(tokenize("it's e t h time")).toEqual(['it', 'eth', 'time']);
+  });
+
+  it('does not glue an article to a contraction', () => {
+    expect(tokenize("I'm a trader")).toEqual(['i', 'a', 'trader']);
   });
 });
 
@@ -75,8 +89,12 @@ describe('createMatcher', () => {
     expect(symbols('have you looked at n v d a lately')).toEqual(['NVDA']);
   });
 
-  it('tolerates one ASR error on long safe aliases', () => {
-    expect(symbols('hyperliqid is moving')).toEqual(['HYPE']);
+  it('accepts one ASR error on a long alias when finance context is present', () => {
+    expect(symbols('hyperliqid price is moving')).toEqual(['HYPE']);
+  });
+
+  it('ignores a near-miss word without finance context', () => {
+    expect(symbols('hyperliqid is moving')).toEqual([]);
   });
 
   it('ignores a risky alias without finance context', () => {
@@ -98,6 +116,50 @@ describe('createMatcher', () => {
     expect(createMatcher([coin]).match('flip a coin')).toEqual([]);
   });
 
+  it('detects a spelled ticker after an article', () => {
+    expect(symbols('I want to buy a b t c')).toEqual(['BTC']);
+  });
+
+  it('matches aliases that contain single letters', () => {
+    const spy: LexiconAsset = {
+      symbol: 'SPY',
+      pair: 'SPYBUSDT',
+      name: 'S&P 500 ETF',
+      kind: 'stock',
+      aliases: [{ text: 's p 500', risk: 'safe' }],
+    };
+    expect(
+      createMatcher([spy])
+        .match('the S&P 500 is up')
+        .map((d) => d.symbol),
+    ).toEqual(['SPY']);
+  });
+
+  it('falls back to a shorter safe alias when a longer risky one lacks context', () => {
+    const eth: LexiconAsset = {
+      symbol: 'ETH',
+      pair: 'ETHUSDT',
+      name: 'Ethereum',
+      kind: 'crypto',
+      aliases: [{ text: 'ethereum', risk: 'safe' }],
+    };
+    const etc: LexiconAsset = {
+      symbol: 'ETC',
+      pair: 'ETCUSDT',
+      name: 'Ethereum Classic',
+      kind: 'crypto',
+      aliases: [{ text: 'ethereum classic', risk: 'risky' }],
+    };
+    const result = createMatcher([eth, etc]).match('ethereum classic is great');
+    expect(result.map((d) => d.symbol)).toEqual(['ETH']);
+  });
+
+  it('counts context exactly twelve words away but not thirteen', () => {
+    const filler = (n: number) => Array.from({ length: n }, () => 'well').join(' ');
+    expect(symbols(`link ${filler(11)} price`)).toEqual(['LINK']);
+    expect(symbols(`link ${filler(12)} price`)).toEqual([]);
+  });
+
   it('reports each asset once per text, in order of appearance', () => {
     expect(symbols('nvidia then bitcoin then nvidia again')).toEqual(['NVDA', 'BTC']);
   });
@@ -109,6 +171,7 @@ describe('createMatcher', () => {
       kind: 'crypto',
       alias: 'btc',
       risk: 'safe',
+      fuzzy: false,
       wordIndex: 0,
     });
   });
