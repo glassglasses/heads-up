@@ -76,7 +76,7 @@ Backend (Cloudflare Worker, local):
 
 ```bash
 cp worker/.dev.vars.example worker/.dev.vars   # APP_KEY, plus provider keys when available
-# Telegram share: create a bot with @BotFather, add it to the group, set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID
+# Telegram share: create a bot with @BotFather, add it to the group, set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID (the numeric group id, e.g. -1001234567890, not @name)
 pnpm --filter @heads-up/worker dev             # http://localhost:8787
 ```
 

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app';
 import type { Env } from '../env';
-import { MAX_SHARES_PER_MINUTE, TELEGRAM_API_URL } from './share';
+import { MAX_SHARES_PER_MINUTE, PAIR_COOLDOWN_MS, TELEGRAM_API_URL } from './share';
 
 const env: Env = { APP_KEY: 'secret', TELEGRAM_BOT_TOKEN: '123:abc', TELEGRAM_CHAT_ID: '-1001' };
 const headers = { 'x-app-key': 'secret', 'content-type': 'application/json' };
@@ -17,13 +17,17 @@ describe('POST /share', () => {
   let sent: { url: string; body: Record<string, unknown> }[];
   let telegram: () => Response;
   let app: ReturnType<typeof createApp>;
+  let clock: number;
+  let price: string;
 
   beforeEach(() => {
     sent = [];
     telegram = () => Response.json({ ok: true });
+    clock = 0;
+    price = '187.4';
     vi.spyOn(console, 'error').mockImplementation(() => {});
     app = createApp({
-      now: () => 0,
+      now: () => clock,
       fetch: async (input, init) => {
         const url = String(input);
         if (url.startsWith(TELEGRAM_API_URL)) {
@@ -31,7 +35,7 @@ describe('POST /share', () => {
           return telegram();
         }
         if (url.includes('/klines')) return Response.json([]);
-        return Response.json(ticker);
+        return Response.json({ ...ticker, lastPrice: price });
       },
     });
   });
@@ -45,7 +49,7 @@ describe('POST /share', () => {
     expect(sent[0]?.url).toBe(`${TELEGRAM_API_URL}/bot123:abc/sendMessage`);
     expect(sent[0]?.body).toMatchObject({ chat_id: '-1001' });
     expect(String(sent[0]?.body.text).split('\n')).toEqual([
-      'SOL (Solana): 187.4 USD, +6.20% over 24h',
+      'SOL (Solana): 187.4 USDT, +6.20% over 24h',
       'Heard in a conversation with Heads Up on Even Realities G2.',
       'Market data from Binance. Not financial advice.',
     ]);
@@ -62,9 +66,27 @@ describe('POST /share', () => {
     expect([missing.status, malformed.status]).toEqual([503, 503]);
   });
 
-  it('limits shares per minute', async () => {
-    for (let i = 0; i < MAX_SHARES_PER_MINUTE; i++) await share({ pair: 'SOLUSDT' });
-    expect((await share({ pair: 'SOLUSDT' })).status).toBe(429);
+  it('limits shares per minute across pairs', async () => {
+    const pairs = ['SOLUSDT', 'BTCUSDT', 'ETHUSDT', 'XRPUSDT', 'DOGEUSDT', 'ADAUSDT', 'BNBUSDT'];
+    const statuses: number[] = [];
+    for (const pair of pairs.slice(0, MAX_SHARES_PER_MINUTE + 1)) {
+      statuses.push((await share({ pair })).status);
+    }
+    expect(statuses.at(-1)).toBe(429);
+  });
+
+  it('shares the same pair at most once per cooldown', async () => {
+    await share({ pair: 'SOLUSDT' });
+    const again = await share({ pair: 'SOLUSDT' });
+    clock = PAIR_COOLDOWN_MS;
+    const later = await share({ pair: 'SOLUSDT' });
+    expect([again.status, later.status, sent.length]).toEqual([429, 200, 2]);
+  });
+
+  it('keeps significant digits for very small prices', async () => {
+    price = '0.0000045123';
+    await share({ pair: 'PEPEUSDT' });
+    expect(String(sent[0]?.body.text)).toContain(': 0.000004512 USDT,');
   });
 
   it('answers 502 when Telegram refuses', async () => {

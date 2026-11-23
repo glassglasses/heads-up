@@ -5,22 +5,26 @@ import { fetchQuote, type Quote } from './quote';
 
 export const TELEGRAM_API_URL = 'https://api.telegram.org';
 export const MAX_SHARES_PER_MINUTE = 6;
+export const PAIR_COOLDOWN_MS = 5 * 60_000;
 const MINUTE_MS = 60_000;
 const UPSTREAM_TIMEOUT_MS = 5_000;
 const CHAT_ID = /^-?\d{1,20}$/;
 
 const byPair = new Map<string, LexiconAsset>(lexicon.map((asset) => [asset.pair, asset]));
 
-function formatUsd(price: number): string {
-  const decimals = price >= 1 ? 2 : 6;
-  return price.toLocaleString('en-US', { maximumFractionDigits: decimals });
+const SIGNIFICANT_BELOW_ONE = 4;
+
+function formatPrice(price: number): string {
+  return price >= 1
+    ? price.toLocaleString('en-US', { maximumFractionDigits: 2 })
+    : price.toLocaleString('en-US', { maximumSignificantDigits: SIGNIFICANT_BELOW_ONE });
 }
 
 /** Only lexicon names and Binance numbers: the app key ships in the plugin, so no free text. */
 export function shareText(asset: LexiconAsset, quote: Quote): string {
   const change = `${quote.changePercent > 0 ? '+' : ''}${quote.changePercent.toFixed(2)}%`;
   return [
-    `${asset.symbol} (${asset.name}): ${formatUsd(quote.price)} USD, ${change} over 24h`,
+    `${asset.symbol} (${asset.name}): ${formatPrice(quote.price)} USDT, ${change} over 24h`,
     'Heard in a conversation with Heads Up on Even Realities G2.',
     'Market data from Binance. Not financial advice.',
   ].join('\n');
@@ -30,6 +34,7 @@ export function shareRoute(options: { fetch: typeof fetch; now: () => number }) 
   const route = new Hono<AppEnv>();
   let windowStart = 0;
   let sharesInWindow = 0;
+  const lastShared = new Map<string, number>();
 
   const takeShareSlot = () => {
     const t = options.now();
@@ -51,6 +56,10 @@ export function shareRoute(options: { fetch: typeof fetch; now: () => number }) 
     const body = (await c.req.json().catch(() => null)) as { pair?: unknown } | null;
     const asset = typeof body?.pair === 'string' ? byPair.get(body.pair) : undefined;
     if (!asset) return c.json({ error: 'invalid_share' }, 400);
+    const sharedAt = lastShared.get(asset.pair);
+    if (sharedAt !== undefined && options.now() - sharedAt < PAIR_COOLDOWN_MS) {
+      return c.json({ error: 'share_cooldown' }, 429);
+    }
     if (!takeShareSlot()) return c.json({ error: 'share_rate_limited' }, 429);
     const lookup = await fetchQuote(options.fetch, asset.pair);
     if ('error' in lookup) return c.json({ error: 'market_upstream' }, 502);
@@ -74,6 +83,7 @@ export function shareRoute(options: { fetch: typeof fetch; now: () => number }) 
       console.error('telegram sendMessage error', err instanceof Error ? err.name : 'unknown');
       return c.json({ error: 'share_upstream' }, 502);
     }
+    lastShared.set(asset.pair, options.now());
     return c.json({ shared: true });
   });
 

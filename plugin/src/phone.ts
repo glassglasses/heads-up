@@ -127,11 +127,21 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
   let modeHandler: ((mode: ListeningMode) => void) | null = null;
   let amountHandler: ((usd: number) => void) | null = null;
   let shareHandler: ((card: PhoneCard) => Promise<void>) | null = null;
+  // The list is rebuilt on every new card; this keeps a share in flight from being sent twice.
+  const sharing = new Set<string>();
+  const sharingButtons = new Map<string, HTMLButtonElement>();
 
   const shareButton = (card: PhoneCard) => {
-    const button = el('button', { type: 'button', textContent: 'Share to Telegram' });
+    const button = el('button', {
+      type: 'button',
+      textContent: 'Share to Telegram',
+      disabled: sharing.has(card.id),
+    });
+    if (sharing.has(card.id)) sharingButtons.set(card.id, button);
     button.addEventListener('click', () => {
-      if (!shareHandler) return;
+      if (!shareHandler || sharing.has(card.id)) return;
+      sharing.add(card.id);
+      sharingButtons.set(card.id, button);
       button.disabled = true;
       shareStatus.textContent = 'Sharing ' + card.symbol + '...';
       shareHandler(card)
@@ -139,7 +149,12 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
         .catch((err: unknown) => {
           shareStatus.textContent = err instanceof Error ? err.message : String(err);
         })
-        .finally(() => (button.disabled = false));
+        .finally(() => {
+          sharing.delete(card.id);
+          const current = sharingButtons.get(card.id);
+          sharingButtons.delete(card.id);
+          if (current) current.disabled = false;
+        });
     });
     return button;
   };
