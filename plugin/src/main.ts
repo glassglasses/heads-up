@@ -7,6 +7,7 @@ import { readConfig } from './config.ts';
 import { DEMO_MARKER_PREFIX, demoRequested, playDemo } from './demo.ts';
 import { createDisplay } from './display.ts';
 import { gestureOf } from './input.ts';
+import { createLatencyTracker } from './latency.ts';
 import { mountPhoneScreen, type ListeningMode } from './phone.ts';
 import { createDeepgramStt } from './stt/deepgram.ts';
 import type { SttProvider } from './stt/provider.ts';
@@ -17,6 +18,8 @@ const TRANSCRIPT_KEEP_CHARS = 2_000;
 const ERROR_CHARS = 120;
 const MODE_KEY = 'listeningMode';
 const DISPLAY_LOG_PREFIX = '[heads-up display] ';
+const LATENCY_LOG_PREFIX = '[heads-up latency] ';
+const LATENCY_LOG_MS = 30_000;
 const STORAGE_TIMEOUT_MS = 1_000;
 
 const config = readConfig(import.meta.env);
@@ -56,8 +59,18 @@ async function main() {
   const mode: ListeningMode = storedMode === 'on-demand' ? 'on-demand' : 'continuous';
   phone.setMode(mode);
 
+  const latency = debug ? createLatencyTracker() : undefined;
+  if (latency) {
+    Object.assign(window, { headsUpLatency: () => latency.summary() });
+    setInterval(
+      () => console.info(`${LATENCY_LOG_PREFIX}${JSON.stringify(latency.summary())}`),
+      LATENCY_LOG_MS,
+    );
+  }
+
   const app = createHeadsUp({
     mode,
+    ...(latency ? { latency } : {}),
     display,
     stt,
     matcher: createMatcher([...lexicon]),

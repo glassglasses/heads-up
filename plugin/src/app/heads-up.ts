@@ -9,6 +9,7 @@ import {
 import { formatCard, formatIdle, type QuoteState } from '../cards/format.ts';
 import { createHistoryCursor } from '../cards/history-cursor.ts';
 import type { Gesture } from '../input.ts';
+import type { LatencyTracker } from '../latency.ts';
 import { createOrderFlow, type OrderView } from '../order/flow.ts';
 import { formatOrder } from '../order/format.ts';
 import type { SttProvider, TranscriptSegment } from '../stt/provider.ts';
@@ -28,6 +29,7 @@ export interface HeadsUpDeps {
   onTranscript?(segment: TranscriptSegment): void;
   onError?(error: Error): void;
   onWarning?(error: Error): void;
+  latency?: LatencyTracker;
   now?: () => number;
   timers?: CardTimers;
   newId?: () => string;
@@ -109,6 +111,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
       .getWhy({ symbol: card.symbol, name: card.name, kind: card.kind, changePercent })
       .then((why) => {
         whys.set(card.id, why.kind === 'flat' ? 'flat over 24h' : why.reason);
+        deps.latency?.reached('why', card.id);
         render();
       })
       .catch((err: unknown) => deps.onWarning?.(asError(err)));
@@ -121,6 +124,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
       .getQuote(card.pair)
       .then((quote) => {
         quotes.set(card.id, { status: 'ready', quote });
+        deps.latency?.reached('quote', card.id);
         loadWhy(card, quote.changePercent);
       })
       .catch((err: unknown) => {
@@ -134,6 +138,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
     onChange: (card) => {
       if (stopped) return;
       if (card) {
+        deps.latency?.shown(card.symbol, card.id);
         cursor.reset();
         loadQuote(card);
       }
@@ -178,6 +183,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
     if (stopped || !listening) return;
     deps.onTranscript?.(segment);
     const detections = deps.matcher.match(segment.text);
+    for (const d of detections) deps.latency?.heard(d.symbol);
     if (segment.isFinal) {
       previousInterim = new Set();
       offer(detections);
