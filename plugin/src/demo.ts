@@ -3,6 +3,8 @@ export interface DemoLine {
   text: string;
 }
 
+export const DEMO_MARKER_PREFIX = '[heads-up demo] line ';
+
 export const DEMO_SCRIPT: readonly DemoLine[] = [
   { afterMs: 1_500, text: 'so how was the conference last week' },
   { afterMs: 3_000, text: 'honestly everyone kept talking about Solana and the ETF news' },
@@ -11,15 +13,21 @@ export const DEMO_SCRIPT: readonly DemoLine[] = [
   { afterMs: 13_000, text: 'can you send me the link to the slides later' },
 ];
 
-export function playDemo(
-  say: (text: string) => void,
-  schedule: (run: () => void, ms: number) => unknown = (run, ms) => setTimeout(run, ms),
-): void {
+export interface PlayOptions {
+  schedule?: (run: () => void, ms: number) => unknown;
+  onLine?: (index: number) => void;
+}
+
+export function playDemo(say: (text: string) => void, options: PlayOptions = {}): void {
+  const schedule = options.schedule ?? ((run, ms) => setTimeout(run, ms));
   let elapsed = 0;
-  for (const line of DEMO_SCRIPT) {
+  DEMO_SCRIPT.forEach((line, index) => {
     elapsed += line.afterMs;
-    schedule(() => say(line.text), elapsed);
-  }
+    schedule(() => {
+      options.onLine?.(index);
+      say(line.text);
+    }, elapsed);
+  });
 }
 
 export function demoRequested(search: string): boolean {

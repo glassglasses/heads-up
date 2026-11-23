@@ -4,7 +4,7 @@ import { createApi } from './api.ts';
 import { createHeadsUp } from './app/heads-up.ts';
 import { formatIdle } from './cards/format.ts';
 import { readConfig } from './config.ts';
-import { demoRequested, playDemo } from './demo.ts';
+import { DEMO_MARKER_PREFIX, demoRequested, playDemo } from './demo.ts';
 import { createDisplay } from './display.ts';
 import { gestureOf } from './input.ts';
 import { mountPhoneScreen, type ListeningMode } from './phone.ts';
@@ -16,6 +16,7 @@ const EXIT_WITH_CONFIRMATION = 1;
 const TRANSCRIPT_KEEP_CHARS = 2_000;
 const ERROR_CHARS = 120;
 const MODE_KEY = 'listeningMode';
+const DISPLAY_LOG_PREFIX = '[heads-up display] ';
 const STORAGE_TIMEOUT_MS = 1_000;
 
 const config = readConfig(import.meta.env);
@@ -28,7 +29,17 @@ async function main() {
     throw new Error('VITE_API_BASE_URL and VITE_APP_KEY must be set at build time');
   }
   const bridge = await waitForEvenAppBridge();
-  const display = await createDisplay(bridge, formatIdle(false));
+  const glasses = await createDisplay(bridge, formatIdle(false));
+  const debug = new URLSearchParams(window.location.search).get('debug') === '1';
+  let demoPending = false;
+  const display = debug
+    ? {
+        show(text: string) {
+          console.info(`${DISPLAY_LOG_PREFIX}${JSON.stringify(text)}`);
+          glasses.show(text);
+        },
+      }
+    : glasses;
   const api = createApi({ baseUrl: config.apiBaseUrl, appKey: config.appKey });
   const keyterms = lexicon.map((asset) => asset.name);
 
@@ -80,6 +91,15 @@ async function main() {
     if (pcm) app.sendPcm(pcm);
     const gesture = gestureOf(event);
     if (!gesture) return;
+    if (demoPending && scripted && gesture === 'tap' && !app.cards.current()) {
+      demoPending = false;
+      playDemo((text) => scripted.say(text), {
+        onLine: (index) => {
+          if (debug) console.info(`${DEMO_MARKER_PREFIX}${index}`);
+        },
+      });
+      return;
+    }
     if (gesture === 'double-tap') {
       void bridge.shutDownPageContainer(EXIT_WITH_CONFIRMATION);
       return;
@@ -94,7 +114,7 @@ async function main() {
 
   try {
     await app.start();
-    if (scripted && demoRequested(window.location.search)) playDemo((text) => scripted.say(text));
+    if (scripted && demoRequested(window.location.search)) demoPending = true;
   } catch (err) {
     unsubscribe();
     app.stop();

@@ -5,13 +5,15 @@ import { DEMO_SCRIPT, demoRequested, playDemo } from './demo.ts';
 describe('playDemo', () => {
   it('schedules every line at its cumulative offset', () => {
     const scheduled: [string, number][] = [];
-    playDemo(
-      () => {},
-      (run, ms) => {
+    const lines: number[] = [];
+    playDemo(() => {}, {
+      schedule: (run, ms) => {
         scheduled.push([String(ms), ms]);
         run();
       },
-    );
+      onLine: (index) => lines.push(index),
+    });
+    expect(lines).toEqual(DEMO_SCRIPT.map((_, i) => i));
     const offsets = DEMO_SCRIPT.reduce<number[]>(
       (acc, line) => [...acc, (acc.at(-1) ?? 0) + line.afterMs],
       [],

@@ -10,7 +10,8 @@
     "typecheck": "tsc -p tsconfig.json && tsc -p scripts/tsconfig.json",
     "test": "vitest run --passWithNoTests",
     "simulate": "evenhub-simulator http://localhost:5173",
-    "pack": "node scripts/pack.ts"
+    "pack": "node scripts/pack.ts",
+    "e2e": "node scripts/e2e.ts"
   },
   "dependencies": {
     "@evenrealities/even_hub_sdk": "0.0.16",
