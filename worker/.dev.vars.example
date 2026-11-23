@@ -1,3 +1,5 @@
 # Copy to .dev.vars for local development. Never commit .dev.vars.
 APP_KEY=change-me
 DEEPGRAM_API_KEY=
+BINANCE_TESTNET_API_KEY=
+BINANCE_TESTNET_SECRET=
