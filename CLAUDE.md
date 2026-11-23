@@ -9,7 +9,7 @@ Node 24 is required (`.node-version`; with fnm: `eval "$(fnm env)" && fnm use 24
 - `pnpm install`
 - `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm format` (writes files), `pnpm format:check` (CI runs format:check, lint, typecheck, test, build)
 - Plugin dev server: `pnpm --filter @heads-up/plugin dev` (port 5173)
-- Simulator: `pnpm --filter @heads-up/plugin simulate`, or with the automation API: `npx evenhub-simulator http://localhost:5173 --automation-port 9898` (then `GET /api/screenshot/glasses`, `POST /api/input {"action":"click"}`)
+- Simulator: `pnpm --filter @heads-up/plugin simulate`, or with the automation API: `pnpm --filter @heads-up/plugin exec evenhub-simulator 'http://localhost:5173/?demo=1&debug=1' --automation-port 9898` (then `GET /api/screenshot/glasses`, `POST /api/input {"action":"click"}`)
 - Worker: `pnpm --filter @heads-up/worker dev`; secrets in `worker/.dev.vars` (copy `.dev.vars.example`)
 - Regenerate the asset lexicon (network): `pnpm --filter @heads-up/detector lexicon`
 

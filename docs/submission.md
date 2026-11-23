@@ -6,7 +6,7 @@ Heads Up
 
 ## One-liner
 
-Hear an asset in a conversation, see its price and why it moved on your G2, buy it on Binance testnet with one tap.
+Hear an asset in a conversation, see its price and why it moved on your G2, buy it on Binance testnet with a tap and a confirm.
 
 ## Track
 
