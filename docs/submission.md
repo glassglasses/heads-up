@@ -1,0 +1,46 @@
+# DoraHacks submission
+
+## Name
+
+Heads Up
+
+## One-liner
+
+Hear an asset in a conversation, see its price and why it moved on your G2, buy it on Binance testnet with a tap and a confirm.
+
+## Track
+
+03 · Exchanges & Stocks (core integration: Binance market data and Binance Spot Testnet).
+
+## Problem
+
+Traders spend their day in calls, Spaces and meetups where assets come up constantly. Checking one means pulling out a phone, opening an exchange app and searching it: rude in the moment and slow. Acting on it takes even longer.
+
+## Who it is for
+
+Active crypto and stock traders who want to stay in the conversation and still check and act on what is being said.
+
+## How it works
+
+1. The G2 microphone streams to Deepgram through a short-lived token from our backend.
+2. A local detector recognizes 100 crypto assets and 27 tokenized US stocks listed on Binance by their spoken names, and ignores ordinary words like "link" or "apple" unless a finance word is nearby (97.0% precision, 91.4% recall on 60 annotated sentences).
+3. A card shows the Binance price and 24h change, then one line on why it moved, written by Claude Haiku 5.5 from recent headlines and required to cite one of them.
+4. Tap, confirm, and a MARKET order is placed on Binance Spot Testnet. Lost responses are polled, never blindly resent.
+
+Read and write: the read is automatic (zero taps), the write is two taps with a smart default amount. Privacy: on-demand listening mode, visible microphone state, no audio stored.
+
+## Safety
+
+Testnet only, no custody, no user funds, not financial advice. All provider keys stay in the backend; the plugin package build refuses to bundle secrets.
+
+## What existed before
+
+The `asr` template from even-realities/evenhub-templates (MIT) and public open-source libraries. Everything else was built during the hackathon week.
+
+## Feature requests (APIs we used)
+
+1. **Even Hub SDK**: built-in speech-to-text (or an official token pattern for third-party STT), so every voice plugin does not need its own backend.
+2. **Even Hub SDK**: documented frame rate and BLE latency for display updates, and a way to receive glasses events while the app is in the background (alerts are impossible today).
+3. **Even Hub simulator**: an automation endpoint to reload the page and to type into the WebView, so end-to-end tests can run unattended.
+4. **Binance Spot API**: idempotent `newClientOrderId` across filled orders (today it only blocks duplicates among open orders), so a client can retry an order safely.
+5. **Deepgram**: document how a browser passes a short-lived JWT in the WebSocket subprotocol.
