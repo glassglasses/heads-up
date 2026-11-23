@@ -5,8 +5,12 @@ const overrides: LexiconOverrides = {
   quoteAsset: 'USDT',
   cryptoLimit: 2,
   excludeBases: ['USDC'],
-  stocks: { NVDAB: { symbol: 'NVDA', name: 'Nvidia' } },
-  cryptoNames: {},
+  stocks: {
+    NVDAB: { symbol: 'NVDA', name: 'Nvidia' },
+    TSLAB: { symbol: 'TSLA', name: 'Tesla' },
+    GONEB: { symbol: 'GONE', name: 'Delisted' },
+  },
+  cryptoNames: { LINK: 'Chainlink' },
   extraAliases: { BTC: ['bitcoins'] },
   riskyWords: ['link', 'one'],
 };
@@ -18,6 +22,7 @@ const tickers = [
   { symbol: 'LINKUSDT', quoteVolume: '600' },
   { symbol: 'ZZZUSDT', quoteVolume: '650' },
   { symbol: 'ETHUSDT', quoteVolume: '400' },
+  { symbol: 'TSLABUSDT', quoteVolume: '300' },
   { symbol: 'BTCEUR', quoteVolume: '999' },
   { symbol: 'DEADUSDT', quoteVolume: '0' },
 ];
@@ -34,19 +39,27 @@ describe('buildLexicon', () => {
   const symbols = assets.map((a) => a.symbol);
 
   it('keeps quote-asset pairs ranked by volume, minus exclusions and dead pairs', () => {
-    expect(symbols).toEqual(['BTC', 'NVDA', 'LINK']);
+    expect(symbols).toEqual(['BTC', 'NVDA', 'LINK', 'TSLA']);
   });
 
-  it('stops adding crypto at the limit but never drops stocks', () => {
+  it('stops adding crypto at the limit', () => {
     expect(assets.filter((a) => a.kind === 'crypto')).toHaveLength(2);
+  });
+
+  it('still adds stocks ranked after the crypto limit', () => {
+    expect(symbols).toContain('TSLA');
   });
 
   it('reports crypto bases with no known name', () => {
     expect(unnamed).toEqual(['ZZZ']);
   });
 
-  it('uses the highest market cap name when symbols collide', () => {
+  it('uses the cryptoNames override when a symbol is ambiguous', () => {
     expect(assets.find((a) => a.symbol === 'LINK')?.name).toBe('Chainlink');
+  });
+
+  it('reports override keys that match no ticker', () => {
+    expect(buildLexicon(tickers, markets, overrides).unusedOverrides).toEqual(['stocks.GONEB']);
   });
 
   it('maps stocks to their display symbol and pair', () => {
@@ -69,6 +82,23 @@ describe('buildLexicon', () => {
     expect(assets.find((a) => a.symbol === 'LINK')?.aliases).toContainEqual({
       text: 'link',
       risk: 'risky',
+    });
+  });
+});
+
+describe('buildLexicon ambiguity', () => {
+  it('skips a symbol shared by several coins when no override names it', () => {
+    const result = buildLexicon(
+      [{ symbol: 'LINKUSDT', quoteVolume: '1' }],
+      [
+        { symbol: 'link', name: 'Chainlink', market_cap: 10 },
+        { symbol: 'link', name: 'Link Impostor', market_cap: null },
+      ],
+      { ...overrides, cryptoNames: {} },
+    );
+    expect(result).toMatchObject({
+      assets: [],
+      ambiguous: ['LINK (Chainlink / Link Impostor)'],
     });
   });
 });

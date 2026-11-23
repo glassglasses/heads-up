@@ -30,6 +30,8 @@ export interface LexiconOverrides {
 export interface LexiconBuild {
   assets: LexiconAsset[];
   unnamed: string[];
+  ambiguous: string[];
+  unusedOverrides: string[];
 }
 
 const MAX_SAFE_SHORT_ALIAS = 2;
@@ -44,12 +46,12 @@ function byVolumeDesc(a: BinanceTicker, b: BinanceTicker): number {
   return Number(b.quoteVolume) - Number(a.quoteVolume);
 }
 
-function namesBySymbol(markets: CoinMarket[]): Map<string, string> {
+function namesBySymbol(markets: CoinMarket[]): Map<string, string[]> {
   const ranked = [...markets].sort((a, b) => (b.market_cap ?? 0) - (a.market_cap ?? 0));
-  const names = new Map<string, string>();
+  const names = new Map<string, string[]>();
   for (const m of ranked) {
     const symbol = m.symbol.toUpperCase();
-    if (!names.has(symbol)) names.set(symbol, m.name);
+    names.set(symbol, [...(names.get(symbol) ?? []), m.name]);
   }
   return names;
 }
@@ -63,10 +65,16 @@ function buildAliases(texts: string[], riskyWords: ReadonlySet<string>): Alias[]
   return unique.map((text) => ({ text, risk: aliasRisk(text, riskyWords) }));
 }
 
-function pushIfSpoken(assets: LexiconAsset[], asset: LexiconAsset): boolean {
-  if (asset.aliases.length === 0) return false;
-  assets.push(asset);
-  return true;
+function unusedKeys(overrides: LexiconOverrides, seenBases: ReadonlySet<string>): string[] {
+  const groups = {
+    excludeBases: overrides.excludeBases,
+    stocks: Object.keys(overrides.stocks),
+    cryptoNames: Object.keys(overrides.cryptoNames),
+    extraAliases: Object.keys(overrides.extraAliases),
+  };
+  return Object.entries(groups).flatMap(([group, keys]) =>
+    keys.filter((key) => !seenBases.has(key)).map((key) => `${group}.${key}`),
+  );
 }
 
 export function buildLexicon(
@@ -79,19 +87,28 @@ export function buildLexicon(
   const coinNames = namesBySymbol(markets);
   const assets: LexiconAsset[] = [];
   const unnamed: string[] = [];
+  const ambiguous: string[] = [];
+  const seenBases = new Set<string>();
   let cryptoCount = 0;
 
   const candidates = tickers
     .filter((t) => t.symbol.endsWith(overrides.quoteAsset) && Number(t.quoteVolume) > 0)
     .sort(byVolumeDesc);
 
+  const pushIfSpoken = (asset: LexiconAsset): boolean => {
+    if (asset.aliases.length === 0) return false;
+    assets.push(asset);
+    return true;
+  };
+
   for (const ticker of candidates) {
     const base = ticker.symbol.slice(0, -overrides.quoteAsset.length);
+    seenBases.add(base);
     if (excluded.has(base)) continue;
     const extra = overrides.extraAliases[base] ?? [];
     const stock = overrides.stocks[base];
     if (stock) {
-      pushIfSpoken(assets, {
+      pushIfSpoken({
         symbol: stock.symbol,
         pair: ticker.symbol,
         name: stock.name,
@@ -101,14 +118,20 @@ export function buildLexicon(
       continue;
     }
     if (cryptoCount >= overrides.cryptoLimit) continue;
-    const rawName = overrides.cryptoNames[base] ?? coinNames.get(base);
+    const found = coinNames.get(base) ?? [];
+    const override = overrides.cryptoNames[base];
+    if (!override && found.length > 1) {
+      ambiguous.push(`${base} (${found.join(' / ')})`);
+      continue;
+    }
+    const rawName = override ?? found[0];
     if (!rawName) {
       unnamed.push(base);
       continue;
     }
     if (TOKENIZED_PRODUCT.test(rawName)) continue;
     const name = cleanName(rawName);
-    const added = pushIfSpoken(assets, {
+    const added = pushIfSpoken({
       symbol: base,
       pair: ticker.symbol,
       name,
@@ -117,5 +140,5 @@ export function buildLexicon(
     });
     if (added) cryptoCount++;
   }
-  return { assets, unnamed };
+  return { assets, unnamed, ambiguous, unusedOverrides: unusedKeys(overrides, seenBases) };
 }

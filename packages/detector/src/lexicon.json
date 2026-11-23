@@ -35,7 +35,7 @@
       },
       {
         "text": "ether",
-        "risk": "safe"
+        "risk": "risky"
       }
     ]
   },
@@ -159,7 +159,7 @@
     "aliases": [
       {
         "text": "pepe",
-        "risk": "safe"
+        "risk": "risky"
       }
     ]
   },
@@ -196,6 +196,18 @@
     ]
   },
   {
+    "symbol": "PROM",
+    "pair": "PROMUSDT",
+    "name": "Prom",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "prom",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
     "symbol": "ENA",
     "pair": "ENAUSDT",
     "name": "Ethena",
@@ -208,18 +220,6 @@
       {
         "text": "ena",
         "risk": "safe"
-      }
-    ]
-  },
-  {
-    "symbol": "PROM",
-    "pair": "PROMUSDT",
-    "name": "Prom",
-    "kind": "crypto",
-    "aliases": [
-      {
-        "text": "prom",
-        "risk": "risky"
       }
     ]
   },
@@ -267,7 +267,7 @@
       },
       {
         "text": "ada",
-        "risk": "safe"
+        "risk": "risky"
       }
     ]
   },
@@ -443,7 +443,7 @@
     "aliases": [
       {
         "text": "pump fun",
-        "risk": "safe"
+        "risk": "risky"
       },
       {
         "text": "pump",
@@ -467,7 +467,7 @@
       },
       {
         "text": "nasdaq",
-        "risk": "safe"
+        "risk": "risky"
       },
       {
         "text": "triple q",
@@ -507,7 +507,7 @@
       },
       {
         "text": "google",
-        "risk": "safe"
+        "risk": "risky"
       }
     ]
   },
@@ -543,7 +543,7 @@
       },
       {
         "text": "fetch",
-        "risk": "safe"
+        "risk": "risky"
       }
     ]
   },
@@ -591,7 +591,7 @@
       },
       {
         "text": "arb",
-        "risk": "safe"
+        "risk": "risky"
       }
     ]
   },
@@ -807,27 +807,7 @@
     "aliases": [
       {
         "text": "aster",
-        "risk": "safe"
-      }
-    ]
-  },
-  {
-    "symbol": "GRAM",
-    "pair": "GRAMUSDT",
-    "name": "Gram",
-    "kind": "crypto",
-    "aliases": [
-      {
-        "text": "gram",
         "risk": "risky"
-      },
-      {
-        "text": "toncoin",
-        "risk": "safe"
-      },
-      {
-        "text": "ton",
-        "risk": "safe"
       }
     ]
   },
@@ -891,7 +871,7 @@
       },
       {
         "text": "apt",
-        "risk": "safe"
+        "risk": "risky"
       }
     ]
   },
@@ -903,11 +883,11 @@
     "aliases": [
       {
         "text": "pol",
-        "risk": "safe"
+        "risk": "risky"
       },
       {
         "text": "polygon",
-        "risk": "safe"
+        "risk": "risky"
       }
     ]
   },
@@ -928,22 +908,6 @@
     ]
   },
   {
-    "symbol": "CHIP",
-    "pair": "CHIPUSDT",
-    "name": "USD.AI",
-    "kind": "crypto",
-    "aliases": [
-      {
-        "text": "usd ai",
-        "risk": "safe"
-      },
-      {
-        "text": "chip",
-        "risk": "risky"
-      }
-    ]
-  },
-  {
     "symbol": "ALGO",
     "pair": "ALGOUSDT",
     "name": "Algorand",
@@ -955,7 +919,7 @@
       },
       {
         "text": "algo",
-        "risk": "safe"
+        "risk": "risky"
       }
     ]
   },
@@ -974,12 +938,20 @@
   {
     "symbol": "AERO",
     "pair": "AEROUSDT",
-    "name": "Aero",
+    "name": "Aerodrome",
     "kind": "crypto",
     "aliases": [
       {
+        "text": "aerodrome",
+        "risk": "safe"
+      },
+      {
         "text": "aero",
         "risk": "risky"
+      },
+      {
+        "text": "aerodrome finance",
+        "risk": "safe"
       }
     ]
   },
@@ -1115,7 +1087,7 @@
     "aliases": [
       {
         "text": "ether fi",
-        "risk": "safe"
+        "risk": "risky"
       },
       {
         "text": "ethfi",
@@ -1147,7 +1119,7 @@
     "aliases": [
       {
         "text": "bonk",
-        "risk": "safe"
+        "risk": "risky"
       }
     ]
   },
@@ -1183,18 +1155,6 @@
       },
       {
         "text": "etc",
-        "risk": "safe"
-      }
-    ]
-  },
-  {
-    "symbol": "SEI",
-    "pair": "SEIUSDT",
-    "name": "Sei",
-    "kind": "crypto",
-    "aliases": [
-      {
-        "text": "sei",
         "risk": "risky"
       }
     ]
@@ -1215,6 +1175,18 @@
       },
       {
         "text": "cosmos",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "SEI",
+    "pair": "SEIUSDT",
+    "name": "Sei",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "sei",
         "risk": "risky"
       }
     ]
@@ -1311,7 +1283,7 @@
       },
       {
         "text": "curve",
-        "risk": "safe"
+        "risk": "risky"
       }
     ]
   },
@@ -1379,7 +1351,7 @@
     "aliases": [
       {
         "text": "just",
-        "risk": "safe"
+        "risk": "risky"
       },
       {
         "text": "jst",
@@ -1434,12 +1406,12 @@
   {
     "symbol": "ONE",
     "pair": "ONEUSDT",
-    "name": "ONEchain",
+    "name": "Harmony",
     "kind": "crypto",
     "aliases": [
       {
-        "text": "onechain",
-        "risk": "safe"
+        "text": "harmony",
+        "risk": "risky"
       },
       {
         "text": "one",
@@ -1463,7 +1435,7 @@
       },
       {
         "text": "lido",
-        "risk": "safe"
+        "risk": "risky"
       }
     ]
   },
@@ -1520,6 +1492,18 @@
     ]
   },
   {
+    "symbol": "ORCA",
+    "pair": "ORCAUSDT",
+    "name": "Orca",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "orca",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
     "symbol": "EIGEN",
     "pair": "EIGENUSDT",
     "name": "EigenCloud",
@@ -1531,23 +1515,11 @@
       },
       {
         "text": "eigen",
-        "risk": "safe"
+        "risk": "risky"
       },
       {
         "text": "eigenlayer",
         "risk": "safe"
-      }
-    ]
-  },
-  {
-    "symbol": "ORCA",
-    "pair": "ORCAUSDT",
-    "name": "Orca",
-    "kind": "crypto",
-    "aliases": [
-      {
-        "text": "orca",
-        "risk": "risky"
       }
     ]
   },
@@ -1563,6 +1535,22 @@
       },
       {
         "text": "bard",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "AAPL",
+    "pair": "AAPLBUSDT",
+    "name": "Apple",
+    "kind": "stock",
+    "aliases": [
+      {
+        "text": "apple",
+        "risk": "risky"
+      },
+      {
+        "text": "aapl",
         "risk": "safe"
       }
     ]
@@ -1579,22 +1567,6 @@
       },
       {
         "text": "stx",
-        "risk": "safe"
-      }
-    ]
-  },
-  {
-    "symbol": "AAPL",
-    "pair": "AAPLBUSDT",
-    "name": "Apple",
-    "kind": "stock",
-    "aliases": [
-      {
-        "text": "apple",
-        "risk": "risky"
-      },
-      {
-        "text": "aapl",
         "risk": "safe"
       }
     ]
@@ -1623,7 +1595,7 @@
       },
       {
         "text": "facebook",
-        "risk": "safe"
+        "risk": "risky"
       }
     ]
   },
@@ -1639,7 +1611,7 @@
       },
       {
         "text": "rune",
-        "risk": "safe"
+        "risk": "risky"
       }
     ]
   },
@@ -1676,22 +1648,6 @@
     ]
   },
   {
-    "symbol": "BABA",
-    "pair": "BABABUSDT",
-    "name": "Alibaba",
-    "kind": "stock",
-    "aliases": [
-      {
-        "text": "alibaba",
-        "risk": "safe"
-      },
-      {
-        "text": "baba",
-        "risk": "safe"
-      }
-    ]
-  },
-  {
     "symbol": "WIF",
     "pair": "WIFUSDT",
     "name": "dogwifhat",
@@ -1704,6 +1660,22 @@
       {
         "text": "wif",
         "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "BABA",
+    "pair": "BABABUSDT",
+    "name": "Alibaba",
+    "kind": "stock",
+    "aliases": [
+      {
+        "text": "alibaba",
+        "risk": "safe"
+      },
+      {
+        "text": "baba",
+        "risk": "risky"
       }
     ]
   },
@@ -1763,6 +1735,18 @@
       },
       {
         "text": "met",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "DEXE",
+    "pair": "DEXEUSDT",
+    "name": "DeXe",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "dexe",
         "risk": "safe"
       }
     ]
@@ -1784,34 +1768,6 @@
     ]
   },
   {
-    "symbol": "DEXE",
-    "pair": "DEXEUSDT",
-    "name": "DeXe",
-    "kind": "crypto",
-    "aliases": [
-      {
-        "text": "dexe",
-        "risk": "safe"
-      }
-    ]
-  },
-  {
-    "symbol": "HOOD",
-    "pair": "HOODBUSDT",
-    "name": "Robinhood",
-    "kind": "stock",
-    "aliases": [
-      {
-        "text": "robinhood",
-        "risk": "safe"
-      },
-      {
-        "text": "hood",
-        "risk": "safe"
-      }
-    ]
-  },
-  {
     "symbol": "TRB",
     "pair": "TRBUSDT",
     "name": "Tellor Tributes",
@@ -1828,6 +1784,22 @@
     ]
   },
   {
+    "symbol": "HOOD",
+    "pair": "HOODBUSDT",
+    "name": "Robinhood",
+    "kind": "stock",
+    "aliases": [
+      {
+        "text": "robinhood",
+        "risk": "safe"
+      },
+      {
+        "text": "hood",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
     "symbol": "GALA",
     "pair": "GALAUSDT",
     "name": "GALA",
@@ -1835,7 +1807,7 @@
     "aliases": [
       {
         "text": "gala",
-        "risk": "safe"
+        "risk": "risky"
       }
     ]
   },
@@ -1863,7 +1835,7 @@
     "aliases": [
       {
         "text": "sonic",
-        "risk": "safe"
+        "risk": "risky"
       },
       {
         "text": "s",
@@ -1883,7 +1855,39 @@
       },
       {
         "text": "super",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "FORM",
+    "pair": "FORMUSDT",
+    "name": "Four",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "four",
+        "risk": "risky"
+      },
+      {
+        "text": "form",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "LIT",
+    "pair": "LITUSDT",
+    "name": "Lighter",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "lighter",
         "risk": "safe"
+      },
+      {
+        "text": "lit",
+        "risk": "risky"
       }
     ]
   },
