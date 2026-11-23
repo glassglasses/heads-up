@@ -16,6 +16,7 @@ export interface SttProvider {
 
 export interface SocketLike {
   readonly readyState: number;
+  readonly bufferedAmount: number;
   binaryType: string;
   onopen: ((event: Event) => unknown) | null;
   onmessage: ((event: MessageEvent) => unknown) | null;
@@ -27,4 +28,5 @@ export interface SocketLike {
 
 export type SocketFactory = (url: string, protocols: string[]) => SocketLike;
 
+export const SOCKET_CONNECTING = 0;
 export const SOCKET_OPEN = 1;

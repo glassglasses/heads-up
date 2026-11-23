@@ -1,4 +1,5 @@
 import {
+  SOCKET_CONNECTING,
   SOCKET_OPEN,
   type SocketFactory,
   type SocketLike,
@@ -7,26 +8,59 @@ import {
 } from './provider.ts';
 
 export const DEEPGRAM_LISTEN_URL = 'wss://api.deepgram.com/v1/listen';
-export const KEEPALIVE_INTERVAL_MS = 4_000;
+export const KEEPALIVE_TICK_MS = 2_000;
+export const KEEPALIVE_IDLE_MS = 3_000;
 export const MAX_RECONNECTS = 3;
-const RECONNECT_BASE_DELAY_MS = 500;
+export const RECONNECT_BASE_DELAY_MS = 500;
+export const MAX_BUFFERED_BYTES = 64 * 1024;
+export const MAX_KEYTERMS = 100;
+export const MAX_KEYTERM_WORDS = 500;
 const NORMAL_CLOSURE = 1000;
 
 export type AuthScheme = 'bearer' | 'token';
+
+export interface StreamTimers {
+  setInterval(handler: () => void, ms: number): unknown;
+  clearInterval(handle: unknown): void;
+  setTimeout(handler: () => void, ms: number): unknown;
+  clearTimeout(handle: unknown): void;
+}
 
 export interface DeepgramOptions {
   getToken(): Promise<string>;
   keyterms: readonly string[];
   authScheme?: AuthScheme;
   socketFactory?: SocketFactory;
-  timers?: Pick<typeof globalThis, 'setInterval' | 'clearInterval' | 'setTimeout'>;
+  timers?: StreamTimers;
   now?: () => number;
 }
 
-interface DeepgramResults {
-  type: 'Results';
-  is_final?: boolean;
-  channel?: { alternatives?: { transcript?: string }[] };
+interface ResolvedOptions {
+  getToken(): Promise<string>;
+  authScheme: AuthScheme;
+  socketFactory: SocketFactory;
+  timers: StreamTimers;
+  now: () => number;
+  url: string;
+}
+
+interface DeepgramMessage {
+  type?: unknown;
+  is_final?: unknown;
+  description?: unknown;
+  channel?: { alternatives?: { transcript?: unknown }[] };
+}
+
+export function limitKeyterms(terms: readonly string[]): string[] {
+  const kept: string[] = [];
+  let words = 0;
+  for (const term of terms.map((t) => t.trim()).filter(Boolean)) {
+    const termWords = term.split(/\s+/).length;
+    if (kept.length >= MAX_KEYTERMS || words + termWords > MAX_KEYTERM_WORDS) break;
+    kept.push(term);
+    words += termWords;
+  }
+  return kept;
 }
 
 export function buildListenUrl(keyterms: readonly string[]): string {
@@ -42,113 +76,162 @@ export function buildListenUrl(keyterms: readonly string[]): string {
     vad_events: 'true',
     mip_opt_out: 'true',
   });
-  for (const term of keyterms) params.append('keyterm', term);
+  for (const term of limitKeyterms(keyterms)) params.append('keyterm', term);
   return `${DEEPGRAM_LISTEN_URL}?${params.toString()}`;
 }
 
-function isResults(message: unknown): message is DeepgramResults {
-  return (
-    typeof message === 'object' &&
-    message !== null &&
-    (message as { type?: unknown }).type === 'Results'
-  );
+function parse(data: unknown): DeepgramMessage | null {
+  if (typeof data !== 'string') return null;
+  try {
+    const value: unknown = JSON.parse(data);
+    return typeof value === 'object' && value !== null ? (value as DeepgramMessage) : null;
+  } catch {
+    return null;
+  }
 }
 
-const defaultSocketFactory: SocketFactory = (url, protocols) => new WebSocket(url, protocols);
+const browserTimers: StreamTimers = {
+  setInterval: (handler, ms) => globalThis.setInterval(handler, ms),
+  clearInterval: (handle) => globalThis.clearInterval(handle as ReturnType<typeof setInterval>),
+  setTimeout: (handler, ms) => globalThis.setTimeout(handler, ms),
+  clearTimeout: (handle) => globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>),
+};
 
-export function createDeepgramStt(options: DeepgramOptions): SttProvider {
-  const socketFactory = options.socketFactory ?? defaultSocketFactory;
-  const timers = options.timers ?? globalThis;
-  const now = options.now ?? Date.now;
-  const authScheme = options.authScheme ?? 'bearer';
-  const url = buildListenUrl(options.keyterms);
+const browserSocketFactory: SocketFactory = (url, protocols) => new WebSocket(url, protocols);
 
-  let socket: SocketLike | null = null;
-  let handlers: SttHandlers | null = null;
-  let keepAlive: ReturnType<typeof setInterval> | null = null;
-  let lastAudioAt = 0;
-  let reconnects = 0;
-  let stopped = true;
+class Session {
+  private ended = false;
+  private socket: SocketLike | null = null;
+  private reconnects = 0;
+  private lastAudioAt: number;
+  private readonly keepAlive: unknown;
+  private reconnectTimer: unknown = null;
 
-  const handleMessage = (data: unknown) => {
-    if (typeof data !== 'string') return;
-    let message: unknown;
-    try {
-      message = JSON.parse(data);
-    } catch {
-      handlers?.onError(new Error('Deepgram sent invalid JSON'));
-      return;
-    }
-    if (!isResults(message)) return;
-    const text = message.channel?.alternatives?.[0]?.transcript?.trim() ?? '';
-    if (text) handlers?.onSegment({ text, isFinal: message.is_final === true });
-  };
+  constructor(
+    private readonly options: ResolvedOptions,
+    private readonly handlers: SttHandlers,
+  ) {
+    this.lastAudioAt = options.now();
+    this.keepAlive = options.timers.setInterval(() => this.keepAliveTick(), KEEPALIVE_TICK_MS);
+  }
 
-  const sendKeepAliveIfIdle = () => {
-    if (socket?.readyState !== SOCKET_OPEN) return;
-    if (now() - lastAudioAt >= KEEPALIVE_INTERVAL_MS) {
-      socket.send(JSON.stringify({ type: 'KeepAlive' }));
-    }
-  };
-
-  const connect = async (): Promise<void> => {
-    const token = await options.getToken();
-    if (stopped) return;
-    const ws = socketFactory(url, [authScheme, token]);
+  async connect(): Promise<void> {
+    const token = await this.options.getToken();
+    if (this.ended) throw new Error('stopped');
+    const ws = this.options.socketFactory(this.options.url, [this.options.authScheme, token]);
     ws.binaryType = 'arraybuffer';
-    socket = ws;
+    this.socket = ws;
     await new Promise<void>((resolve, reject) => {
       ws.onopen = () => {
-        reconnects = 0;
-        lastAudioAt = now();
+        this.lastAudioAt = this.options.now();
         resolve();
       };
-      ws.onerror = () => reject(new Error('Deepgram socket error'));
-      ws.onmessage = (event) => handleMessage(event.data);
       ws.onclose = (event) => {
-        socket = null;
-        if (stopped || event.code === NORMAL_CLOSURE) return;
-        scheduleReconnect(event);
+        if (this.socket === ws) this.socket = null;
+        reject(new Error(`Deepgram closed before opening (${event.code})`));
       };
     });
-  };
+    ws.onmessage = (event) => {
+      if (this.socket === ws && !this.ended) this.handleMessage(event.data);
+    };
+    ws.onclose = (event) => {
+      if (this.socket !== ws || this.ended) return;
+      this.socket = null;
+      this.scheduleReconnect(`Deepgram closed (${event.code})`);
+    };
+  }
 
-  const scheduleReconnect = (event: { code: number; reason: string }) => {
-    if (reconnects >= MAX_RECONNECTS) {
-      handlers?.onError(new Error(`Deepgram closed (${event.code} ${event.reason})`));
+  sendPcm(chunk: Uint8Array) {
+    const ws = this.socket;
+    if (ws?.readyState !== SOCKET_OPEN || ws.bufferedAmount > MAX_BUFFERED_BYTES) return;
+    ws.send(new Uint8Array(chunk));
+    this.lastAudioAt = this.options.now();
+  }
+
+  end() {
+    this.ended = true;
+    this.options.timers.clearInterval(this.keepAlive);
+    if (this.reconnectTimer !== null) this.options.timers.clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
+    const ws = this.socket;
+    this.socket = null;
+    if (ws?.readyState === SOCKET_OPEN) {
+      ws.send(JSON.stringify({ type: 'CloseStream' }));
+      ws.close(NORMAL_CLOSURE, 'client stop');
+    } else if (ws?.readyState === SOCKET_CONNECTING) {
+      ws.close(NORMAL_CLOSURE, 'client stop');
+    }
+  }
+
+  private handleMessage(data: unknown) {
+    const message = parse(data);
+    if (message?.type === 'Error') {
+      this.handlers.onError(new Error(`Deepgram error: ${String(message.description)}`));
       return;
     }
-    const delay = RECONNECT_BASE_DELAY_MS * 2 ** reconnects;
-    reconnects++;
-    timers.setTimeout(() => {
-      connect().catch((err: unknown) =>
-        handlers?.onError(err instanceof Error ? err : new Error(String(err))),
-      );
+    if (message?.type !== 'Results') return;
+    this.reconnects = 0;
+    const transcript = message.channel?.alternatives?.[0]?.transcript;
+    const text = typeof transcript === 'string' ? transcript.trim() : '';
+    if (text) this.handlers.onSegment({ text, isFinal: message.is_final === true });
+  }
+
+  private keepAliveTick() {
+    const ws = this.socket;
+    if (ws?.readyState !== SOCKET_OPEN) return;
+    if (this.options.now() - this.lastAudioAt >= KEEPALIVE_IDLE_MS) {
+      ws.send(JSON.stringify({ type: 'KeepAlive' }));
+    }
+  }
+
+  private scheduleReconnect(reason: string) {
+    if (this.reconnects >= MAX_RECONNECTS) {
+      this.handlers.onError(new Error(`${reason}, giving up after ${MAX_RECONNECTS} retries`));
+      this.end();
+      return;
+    }
+    const delay = RECONNECT_BASE_DELAY_MS * 2 ** this.reconnects;
+    this.reconnects++;
+    this.reconnectTimer = this.options.timers.setTimeout(() => {
+      this.reconnectTimer = null;
+      if (this.ended) return;
+      this.connect().catch((err: unknown) => {
+        if (!this.ended) this.scheduleReconnect(err instanceof Error ? err.message : String(err));
+      });
     }, delay);
+  }
+}
+
+export function createDeepgramStt(options: DeepgramOptions): SttProvider {
+  const resolved: ResolvedOptions = {
+    getToken: options.getToken,
+    authScheme: options.authScheme ?? 'bearer',
+    socketFactory: options.socketFactory ?? browserSocketFactory,
+    timers: options.timers ?? browserTimers,
+    now: options.now ?? Date.now,
+    url: buildListenUrl(options.keyterms),
   };
+  let session: Session | null = null;
 
   return {
-    async start(h) {
-      handlers = h;
-      stopped = false;
-      reconnects = 0;
-      await connect();
-      keepAlive = timers.setInterval(sendKeepAliveIfIdle, KEEPALIVE_INTERVAL_MS);
+    async start(handlers) {
+      if (session) throw new Error('speech-to-text already started');
+      const current = new Session(resolved, handlers);
+      session = current;
+      try {
+        await current.connect();
+      } catch (err) {
+        current.end();
+        if (session === current) session = null;
+        throw err;
+      }
     },
     sendPcm(chunk) {
-      if (socket?.readyState !== SOCKET_OPEN) return;
-      socket.send(new Uint8Array(chunk));
-      lastAudioAt = now();
+      session?.sendPcm(chunk);
     },
     stop() {
-      stopped = true;
-      if (keepAlive !== null) timers.clearInterval(keepAlive);
-      keepAlive = null;
-      if (socket?.readyState === SOCKET_OPEN) {
-        socket.send(JSON.stringify({ type: 'CloseStream' }));
-        socket.close(NORMAL_CLOSURE, 'client stop');
-      }
-      socket = null;
+      session?.end();
+      session = null;
     },
   };
 }
