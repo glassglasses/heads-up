@@ -1,86 +1,101 @@
-const AUTOMATION_URL = process.env.SIM_AUTOMATION_URL ?? 'http://localhost:9898';
+// Keep in sync with plugin/src/main.ts (display) and plugin/src/demo.ts (markers).
 const DISPLAY_LOG_PREFIX = '[heads-up display] ';
-const POLL_MS = 500;
-const STEP_TIMEOUT_MS = 30_000;
-const TRAP_LINE_DELAY_MS = 15_000;
+const DEMO_MARKER_PREFIX = '[heads-up demo] line ';
+
+const AUTOMATION_URL = process.env.SIM_AUTOMATION_URL ?? 'http://localhost:9898';
+const POLL_MS = 300;
+const REQUEST_TIMEOUT_MS = 5_000;
+const STEP_TIMEOUT_MS = 20_000;
+const TRAP_SETTLE_MS = 4_000;
+const LINE = { solana: 1, nvidia: 2, hyperliquid: 3, trap: 4 } as const;
 
 interface ConsoleEntry {
   id: number;
   message: string;
 }
 
-interface Step {
-  name: string;
-  expect: (screen: string) => boolean;
-  before?: () => Promise<void>;
+async function call(path: string, init: RequestInit = {}): Promise<Response> {
+  const res = await fetch(`${AUTOMATION_URL}${path}`, {
+    ...init,
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  if (!res.ok) throw new Error(`simulator ${path} answered ${res.status}`);
+  return res;
 }
 
-async function consoleEntries(): Promise<ConsoleEntry[]> {
-  const res = await fetch(`${AUTOMATION_URL}/api/console`);
-  if (!res.ok) throw new Error(`simulator console answered ${res.status}`);
+async function entriesSince(id: number): Promise<ConsoleEntry[]> {
+  const res = await call(`/api/console?since_id=${id}`);
   const body = (await res.json()) as { entries?: ConsoleEntry[] };
-  return body.entries ?? [];
+  return (body.entries ?? []).filter((e) => e.id > id);
 }
 
-async function screens(): Promise<string[]> {
-  return (await consoleEntries())
-    .filter((e) => e.message.startsWith(DISPLAY_LOG_PREFIX))
-    .map((e) => JSON.parse(e.message.slice(DISPLAY_LOG_PREFIX.length)) as string);
+function screenOf(entry: ConsoleEntry): string | null {
+  if (!entry.message.startsWith(DISPLAY_LOG_PREFIX)) return null;
+  return JSON.parse(entry.message.slice(DISPLAY_LOG_PREFIX.length)) as string;
 }
 
 async function input(action: string): Promise<void> {
-  const res = await fetch(`${AUTOMATION_URL}/api/input`, {
+  await call('/api/input', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ action }),
   });
-  if (!res.ok) throw new Error(`simulator input ${action} answered ${res.status}`);
 }
 
-async function waitFor(step: Step, seen: number): Promise<number> {
+async function waitFor(
+  name: string,
+  after: number,
+  match: (entry: ConsoleEntry) => boolean,
+): Promise<number> {
   const deadline = Date.now() + STEP_TIMEOUT_MS;
   while (Date.now() < deadline) {
-    const all = await screens();
-    const index = all.findIndex((screen, i) => i >= seen && step.expect(screen));
-    if (index >= 0) return index + 1;
+    const hit = (await entriesSince(after)).find(match);
+    if (hit) {
+      console.log(`ok - ${name}`);
+      return hit.id;
+    }
     await new Promise((resolve) => setTimeout(resolve, POLL_MS));
   }
-  throw new Error(`timed out waiting for: ${step.name}`);
+  throw new Error(`timed out waiting for: ${name}`);
 }
 
-const STEPS: Step[] = [
-  { name: 'idle screen while listening', expect: (s) => s.includes('Listening for assets') },
-  { name: 'Solana card with a price', expect: (s) => s.includes('SOL') && s.includes(' USD') },
-  {
-    name: 'confirm screen after a tap',
-    before: () => input('click'),
-    expect: (s) => s.includes('on Binance testnet?'),
-  },
-  {
-    name: 'confirm cancelled by a swipe',
-    before: () => input('down'),
-    expect: (s) => s.includes('SOL') && !s.includes('[order]'),
-  },
-  { name: 'Nvidia card (tokenized stock)', expect: (s) => s.includes('NVDA') },
-  { name: 'Hyperliquid card', expect: (s) => s.includes('HYPE') },
-];
+const screenWith =
+  (...parts: string[]) =>
+  (entry: ConsoleEntry) => {
+    const screen = screenOf(entry);
+    return screen !== null && parts.every((part) => screen.includes(part));
+  };
+
+const marker = (index: number) => (entry: ConsoleEntry) =>
+  entry.message === `${DEMO_MARKER_PREFIX}${index}`;
 
 async function main() {
-  const ping = await fetch(`${AUTOMATION_URL}/api/ping`).catch(() => null);
-  if (!ping?.ok) {
-    throw new Error(
-      `simulator automation API not reachable at ${AUTOMATION_URL}; start it with --automation-port and ?demo=1&debug=1`,
-    );
+  await call('/api/ping').catch(() => {
+    throw new Error(`simulator automation API not reachable at ${AUTOMATION_URL}`);
+  });
+  await call('/api/console', { method: 'DELETE' });
+  await input('click');
+
+  let at = await waitFor('demo started (needs ?demo=1&debug=1 and scripted mode)', 0, marker(0));
+  at = await waitFor('Solana line said', at, marker(LINE.solana));
+  at = await waitFor('Solana card with a price', at, screenWith('SOL', ' USD'));
+  await input('click');
+  at = await waitFor('testnet confirm for SOL', at, screenWith(' SOL on Binance testnet?'));
+  await input('down');
+  at = await waitFor('confirm cancelled, SOL card back', at, (e) => {
+    const screen = screenOf(e);
+    return screen !== null && screen.includes('SOL') && !screen.includes('[order]');
+  });
+  at = await waitFor('Nvidia line said', at, marker(LINE.nvidia));
+  at = await waitFor('Nvidia card (tokenized stock)', at, screenWith('NVDA'));
+  at = await waitFor('Hyperliquid line said', at, marker(LINE.hyperliquid));
+  at = await waitFor('Hyperliquid card', at, screenWith('HYPE'));
+  at = await waitFor('trap line said', at, marker(LINE.trap));
+  await new Promise((resolve) => setTimeout(resolve, TRAP_SETTLE_MS));
+  const cards = (await entriesSince(at)).map(screenOf).filter((s) => s !== null);
+  if (cards.some((s) => /^LINK\s/m.test(s))) {
+    throw new Error('the trap sentence about a link produced a LINK card');
   }
-  let seen = 0;
-  for (const step of STEPS) {
-    await step.before?.();
-    seen = await waitFor(step, seen);
-    console.log(`ok - ${step.name}`);
-  }
-  await new Promise((resolve) => setTimeout(resolve, TRAP_LINE_DELAY_MS));
-  const trap = (await screens()).some((s) => s.includes('LINK'));
-  if (trap) throw new Error('the trap sentence about a link produced a LINK card');
   console.log('ok - no card for "send me the link to the slides"');
 }
 

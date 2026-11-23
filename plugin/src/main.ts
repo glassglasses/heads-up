@@ -4,7 +4,7 @@ import { createApi } from './api.ts';
 import { createHeadsUp } from './app/heads-up.ts';
 import { formatIdle } from './cards/format.ts';
 import { readConfig } from './config.ts';
-import { demoRequested, playDemo } from './demo.ts';
+import { DEMO_MARKER_PREFIX, demoRequested, playDemo } from './demo.ts';
 import { createDisplay } from './display.ts';
 import { gestureOf } from './input.ts';
 import { mountPhoneScreen, type ListeningMode } from './phone.ts';
@@ -31,6 +31,7 @@ async function main() {
   const bridge = await waitForEvenAppBridge();
   const glasses = await createDisplay(bridge, formatIdle(false));
   const debug = new URLSearchParams(window.location.search).get('debug') === '1';
+  let demoPending = false;
   const display = debug
     ? {
         show(text: string) {
@@ -90,6 +91,15 @@ async function main() {
     if (pcm) app.sendPcm(pcm);
     const gesture = gestureOf(event);
     if (!gesture) return;
+    if (demoPending && scripted && gesture === 'tap' && !app.cards.current()) {
+      demoPending = false;
+      playDemo((text) => scripted.say(text), {
+        onLine: (index) => {
+          if (debug) console.info(`${DEMO_MARKER_PREFIX}${index}`);
+        },
+      });
+      return;
+    }
     if (gesture === 'double-tap') {
       void bridge.shutDownPageContainer(EXIT_WITH_CONFIRMATION);
       return;
@@ -104,7 +114,7 @@ async function main() {
 
   try {
     await app.start();
-    if (scripted && demoRequested(window.location.search)) playDemo((text) => scripted.say(text));
+    if (scripted && demoRequested(window.location.search)) demoPending = true;
   } catch (err) {
     unsubscribe();
     app.stop();
