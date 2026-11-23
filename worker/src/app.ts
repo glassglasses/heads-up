@@ -6,10 +6,13 @@ import { rateLimit } from './middleware/rate-limit';
 import { orderRoutes } from './routes/order';
 import { quoteRoute } from './routes/quote';
 import { sttTokenRoute } from './routes/stt-token';
+import { whyRoute } from './routes/why';
+import type { Explain } from './lib/explainer';
 
 export interface AppOptions {
   now?: () => number;
   fetch?: typeof fetch;
+  explain?: Explain;
 }
 
 export function createApp(options: AppOptions = {}) {
@@ -36,6 +39,14 @@ export function createApp(options: AppOptions = {}) {
   api.route('/', sttTokenRoute(upstream));
   api.route('/', quoteRoute(upstream, options.now ?? Date.now));
   api.route('/', orderRoutes({ fetch: upstream, now: options.now ?? Date.now }));
+  api.route(
+    '/',
+    whyRoute({
+      fetch: upstream,
+      now: options.now ?? Date.now,
+      ...(options.explain ? { explain: options.explain } : {}),
+    }),
+  );
   app.route('/', api);
 
   app.notFound((c) => c.json({ error: 'not_found' }, 404));

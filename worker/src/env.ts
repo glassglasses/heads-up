@@ -5,6 +5,8 @@ export interface Env {
   DEEPGRAM_API_KEY?: string;
   BINANCE_TESTNET_API_KEY?: string;
   BINANCE_TESTNET_SECRET?: string;
+  ANTHROPIC_API_KEY?: string;
+  FINNHUB_API_KEY?: string;
 }
 
 export interface AppEnv {
