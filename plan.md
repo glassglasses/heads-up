@@ -226,7 +226,7 @@ The core of the project. Runs locally in the plugin, no network, under 5 ms per 
    - *risky*: common words (ONE, LINK, near, dot, uni, gas, ape, op). They trigger only if a finance context word appears within a 12-word window (coin, token, price, buy, sell, pump, dump, long, short, chart, stock, shares, earnings, crypto, market, ...). `up` and `down` were dropped: they are too common in conversation and let most risky aliases through.
 3. **Normalization**: lowercase, punctuation removed, spelled-out letters merged ("b t c" becomes "btc").
 4. **Matching**: trie over 1 to 3-word n-grams, plus edit distance 1 on safe aliases longer than 6 letters only, to absorb ASR errors [P10].
-5. **Stability**: detection on interim results starts prefetching. The card shows on the first final result, or after two agreeing interim results.
+5. **Stability**: the card shows on the first final result, or after two consecutive interim results that both contain the asset. Its quote is requested when the card appears.
 6. **No LLM in the detection loop for the MVP**, following the gate-then-generate split in [P3]. LLM disambiguation of risky aliases is an option if the measured false-positive rate is too high.
 
 Measurement: an annotated transcript set (`fixtures/`) with trap sentences ("one more thing", "link me the doc", "near the station", "gas prices are up"). Target: 95% precision or better on that set.
@@ -248,13 +248,13 @@ Measurement: an annotated transcript set (`fixtures/`) with trap sentences ("one
 
 ### 7.6 "Why" explanation
 
-- **News**: Finnhub (extra tool, allowed on top of the track apps [H1]): `/company-news` for stocks, `/news?category=crypto` filtered to headlines naming the asset for crypto. Free tier coverage still to confirm with a real key [D6].
+- **News**: Finnhub (extra tool, allowed on top of the track apps [H1]): `/company-news` for stocks, `/news?category=crypto` filtered to headlines whose words match the asset name or symbol for crypto (a loose relevance filter: common-word symbols can match unrelated headlines). Free tier coverage still to confirm with a real key [D6].
 - **Model**: Claude Haiku 5.5 (`claude-haiku-5-5`), called from the Worker. Fast and cheap for one sentence.
-- **Inputs**: symbol, change, and 5 to 10 dated headlines from the last 48 h. The price is never asked of the model [P12].
+- **Inputs**: symbol, change, and up to 8 dated headlines from the last 48 h. The price is never asked of the model [P12].
 - **Structured output**: `{ "reason": string (max 60 characters), "headline_index": number | null }`. If `headline_index` is null or invalid, the card shows "no clear catalyst". Faithfulness guard inspired by [P13].
 - Change below 1.5%: no LLM call, the line shows "flat".
 - The explanation is requested once the quote has arrived, because the Worker needs the 24h change. There is no prefetch on interim results.
-- Headlines are untrusted: titles are stripped of control and direction characters, capped, and passed inside `<headlines>` tags declared as data. The returned reason must cite a headline, contain no currency, and use only numbers present in that headline; otherwise "no clear catalyst".
+- Headlines are untrusted: control, zero-width and bidirectional characters in titles are replaced by spaces, titles are capped, and passed inside `<headlines>` tags declared as data. The returned reason must cite a headline, contain no currency, and use only numbers present in that headline; otherwise "no clear catalyst".
 
 ### 7.7 Display
 
@@ -272,8 +272,8 @@ Internal targets (see the gap in 3.2), measured at each milestone and recorded i
 
 - **Cloudflare Worker + Hono + KV.** Free, no server to run, simple CORS, already the choice of several G2 apps [G7]. Secrets via `wrangler secret`.
 - Routes: `GET /stt-token`, `GET /quote/:pair`, `GET /why?symbol=&name=&kind=&change=`, `POST /order`, `GET /order/:clientOrderId?pair=` (read-only polling, never places), `GET /account`.
-- Caches and order dedupe use in-memory, per-isolate stores until a KV namespace exists in the Cloudflare account. The order route compensates with a Binance lookup by client order id before any placement, so a second isolate never re-places an order.
-- Protection: shared app key header, per-IP rate limiting, and a cap on order size and orders per minute on `/order`.
+- Caches and order dedupe use in-memory, per-isolate stores until a KV namespace exists in the Cloudflare account. The order route narrows the cross-isolate gap with a Binance lookup by client order id before any placement and a read-only polling route. The lookup and the placement are not atomic, so two isolates handling the same attempt within the same instant could still both place; the plugin sends one request per confirm screen, and a Durable Object lock is the fix if the window matters.
+- Protection: shared app key header, per-IP rate limiting, a cap on order size, and a cap on orders per minute on `/order`. The rate limit and the per-minute cap are per isolate, not global.
 
 ### 7.10 Privacy (section 2.1 rule, [P9])
 
@@ -304,7 +304,7 @@ Internal targets (see the gap in 3.2), measured at each milestone and recorded i
 |---|---|---|
 | BLE plus STT latency too high | Loses the wow effect | Measure from M1. Cards appear on the second agreeing interim result. Compare Soniox through the interface. |
 | False positives (one, link, near, gas) | Annoying, hurts credibility | Context-gated risky aliases, trap test set. |
-| Accidental or duplicate order | Safety score, trust | Explicit confirm screen, timeout cancel, per-card dedupe in KV (Binance client order IDs are not idempotent once filled), size cap, testnet only. |
+| Accidental or duplicate order | Safety score, trust | Explicit confirm screen, timeout cancel, per-attempt dedupe (in memory per isolate for now, KV planned) plus a Binance lookup before placing (Binance client order IDs are not idempotent once filled), size cap, testnet only. |
 | Judges see always-on listening as a privacy problem | Business and safety score | On-demand mode, visible state, nothing stored, documented in README and video. |
 | Binance testnet differs from docs or is down | Write flow broken in the demo | Verify in M0. Fallback: local paper ledger at mainnet prices, clearly labelled. |
 | Temporary STT token not usable from the WebView | Exposed key or no STT | WebSocket relay through the Worker. |
@@ -321,7 +321,7 @@ Each milestone yields a demoable version. Each line becomes one or more issues.
 - **M2 - Recognize**: lexicon generation script, `detector` package with safe and risky aliases, fixtures and tests, wired to the STT stream.
 - **M3 - Price card**: `/quote` route with cache, `CardController` (queue, cooldown, hide), 576x288 rendering, history.
 - **M4 - Act**: `/order` and `/account` routes (signed, capped, idempotent), confirm state machine, fill screen.
-- **M5 - Why**: news source, `/why` route with Claude Haiku and structured output, prefetch, guards.
+- **M5 - Why**: news source, `/why` route with Claude Haiku and structured output, guards; the plugin asks once the quote is known.
 - **M6 - Delivery**: end-to-end test in the simulator, measurements in the README, `.ehpk` package, demo script and video (3 min max), DoraHacks description, feature requests, repo made public, submission.
 
 Stretch after M6, in order: position and PnL on the card, amount selection, Telegram share.
@@ -401,5 +401,5 @@ What the code does today, where it differs from the sections above.
 - **Detector precision** on 60 hand-written sentences (30 with assets, 30 everyday sentences built on risky aliases): 97.0% precision, 91.4% recall. Optimistic for live speech; to re-measure on real Deepgram transcripts.
 - **Gestures**: tap on a result screen closes it; a card that already filled shows its fill again instead of buying twice; swipe or long press cancels a confirm screen; nothing cancels an order being placed or checked.
 - **Order safety**: the plugin sends one `POST /order` per confirm screen, polls `GET /order/:id` when the outcome is uncertain, and moves to the next attempt only after a definite failure. Only the Worker's own refusal bodies count as "nothing was placed"; any other error is treated as pending.
-- **Development without keys**: `VITE_STT_MODE=scripted` replaces speech-to-text with typed input on the phone, and `?demo=1` replays a scripted conversation. Packaging refuses scripted mode.
+- **Development without keys**: `VITE_STT_MODE=scripted` replaces speech-to-text with typed input on the phone, and `?demo=1` replays a scripted conversation. Scripted mode is the default when `VITE_STT_MODE` is unset; the packaging script refuses it.
 - **Not verified live** (needs the accounts): Deepgram streaming and token auth, Binance testnet orders, Finnhub news, Claude explanations, Worker deployment and Binance reachability from Cloudflare egress.
