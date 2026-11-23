@@ -2,7 +2,7 @@ import { createMatcher, type LexiconAsset } from '@heads-up/detector';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OrderRequest, OrderResult, WhyResult } from '../api.ts';
 import type { CardTimers } from '../cards/controller.ts';
-import type { QuoteView } from '../cards/format.ts';
+import type { Holding, QuoteView } from '../cards/format.ts';
 import type { SttHandlers } from '../stt/provider.ts';
 import { createScriptedStt, type ScriptedStt } from '../stt/scripted.ts';
 import { LISTEN_WINDOW_MS, createHeadsUp, type HeadsUp } from './heads-up.ts';
@@ -29,6 +29,7 @@ const noOrders = {
   getWhy: (): Promise<WhyResult> => Promise.resolve({ reason: 'flat', kind: 'flat' }),
   placeOrder: (): Promise<OrderResult> => Promise.resolve({ status: 'pending' }),
   pollOrder: (): Promise<OrderResult> => Promise.resolve({ status: 'pending' }),
+  getPosition: (): Promise<Holding | null> => Promise.resolve(null),
 };
 const settle = async () => {
   for (let i = 0; i < 10; i++) await Promise.resolve();
@@ -177,6 +178,7 @@ describe('createHeadsUp lifecycle', () => {
         getWhy: options.getWhy ?? noOrders.getWhy,
         placeOrder: options.placeOrder ?? noOrders.placeOrder,
         pollOrder: noOrders.pollOrder,
+        getPosition: noOrders.getPosition,
       },
       orderUsd: 50,
       setMic: () => Promise.resolve(micResults.shift() ?? true),
@@ -294,7 +296,10 @@ describe('createHeadsUp lifecycle', () => {
 describe('createHeadsUp orders', () => {
   const fill = { pair: 'SOLUSDT', qty: 0.25, avgPrice: 200, quoteSpent: 50, partial: false };
 
-  async function appWithCard(placeOrder: (r: OrderRequest) => Promise<OrderResult>) {
+  async function appWithCard(
+    placeOrder: (r: OrderRequest) => Promise<OrderResult>,
+    getPosition: (pair: string) => Promise<Holding | null> = noOrders.getPosition,
+  ) {
     const screens: string[] = [];
     const requests: OrderRequest[] = [];
     const stt = createScriptedStt();
@@ -310,6 +315,7 @@ describe('createHeadsUp orders', () => {
         },
         pollOrder: noOrders.pollOrder,
         getWhy: noOrders.getWhy,
+        getPosition,
       },
       orderUsd: 50,
       setMic: () => Promise.resolve(true),
@@ -321,6 +327,48 @@ describe('createHeadsUp orders', () => {
     await settle();
     return { app, screens, requests };
   }
+
+  it('shows the testnet position and PnL at the current price', async () => {
+    const { screens } = await appWithCard(noOrders.placeOrder, () =>
+      Promise.resolve({ qty: 0.25, avgPrice: 180 }),
+    );
+    expect(screens.at(-1)).toContain('PnL +1.85 USD   held 0.25 SOL');
+  });
+
+  it('keeps the newest position when an older answer arrives late', async () => {
+    let answerFirst: (holding: Holding | null) => void = () => {};
+    let calls = 0;
+    const { app, screens } = await appWithCard(
+      () => Promise.resolve({ status: 'filled', fill }),
+      () => {
+        calls++;
+        if (calls === 1) return new Promise((resolve) => (answerFirst = resolve));
+        return Promise.resolve({ qty: 0.25, avgPrice: 180 });
+      },
+    );
+    app.handleGesture('tap');
+    app.handleGesture('tap');
+    await settle();
+    app.handleGesture('tap');
+    answerFirst(null);
+    await settle();
+    expect(screens.at(-1)).toContain('PnL +1.85 USD   held 0.25 SOL');
+  });
+
+  it('refreshes the position after a fill', async () => {
+    const positions: string[] = [];
+    const { app } = await appWithCard(
+      () => Promise.resolve({ status: 'filled', fill }),
+      (pair) => {
+        positions.push(pair);
+        return Promise.resolve(null);
+      },
+    );
+    app.handleGesture('tap');
+    app.handleGesture('tap');
+    await settle();
+    expect(positions).toEqual(['SOLUSDT', 'SOLUSDT']);
+  });
 
   it('shows the buy hint on a live card', async () => {
     const { screens } = await appWithCard(noOrders.placeOrder);

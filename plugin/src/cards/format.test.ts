@@ -136,6 +136,51 @@ describe('formatCard', () => {
     expect(text).toContain('price unavailable');
   });
 
+  it('shows the held quantity and PnL in place of the spacer', () => {
+    const text = formatCard({
+      asset: sol,
+      quote: { status: 'ready', quote: { price: 150, changePercent: -1 } },
+      holding: { qty: 0.25, avgPrice: 200 },
+      hint: 'tap: buy $50 (testnet)',
+      listening: true,
+    });
+    expect(text.split('\n').slice(4)).toEqual([
+      '150.00 USD   -1.00%',
+      'PnL -12.50 USD   held 0.25 SOL',
+      'tap: buy $50 (testnet)',
+    ]);
+  });
+
+  it('keeps the PnL when a long quantity has to be cut', () => {
+    const text = formatCard({
+      asset: { ...sol, symbol: 'SHIB' },
+      quote: { status: 'ready', quote: { price: 0.00001, changePercent: 1 } },
+      holding: { qty: 1234567890.123456, avgPrice: 0.000011 },
+      listening: true,
+    });
+    expect(text.split('\n')[5]).toMatch(/^PnL -1234\.57 USD {3}held 1234567890\.1.*\.\.\.$/);
+  });
+
+  it('hides a position too small to show', () => {
+    const text = formatCard({
+      asset: sol,
+      quote: { status: 'ready', quote: { price: 150, changePercent: 1 } },
+      holding: { qty: 1e-8, avgPrice: 100 },
+      listening: true,
+    });
+    expect(text).not.toContain('PnL');
+  });
+
+  it('waits for the price before showing a PnL', () => {
+    const text = formatCard({
+      asset: sol,
+      quote: { status: 'loading' },
+      holding: { qty: 0.25, avgPrice: 200 },
+      listening: true,
+    });
+    expect(text).not.toContain('held');
+  });
+
   it('adds the action hint after a blank line', () => {
     const text = formatCard({
       asset: sol,

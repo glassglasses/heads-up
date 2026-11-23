@@ -24,6 +24,22 @@ describe('createApi', () => {
     await expect(api.getQuote('SOLUSDT')).rejects.toThrow('502');
   });
 
+  it('reads a testnet position', async () => {
+    const { api, fetcher } = apiWith(Response.json({ qty: 0.25, avgPrice: 200 }));
+    await expect(api.getPosition('SOLUSDT')).resolves.toEqual({ qty: 0.25, avgPrice: 200 });
+    expect(fetcher.mock.calls[0]?.[0]).toBe('https://w.example/position/SOLUSDT');
+  });
+
+  it('reads an empty position as null', async () => {
+    const { api } = apiWith(Response.json({ qty: 0 }));
+    await expect(api.getPosition('SOLUSDT')).resolves.toBeNull();
+  });
+
+  it('rejects a malformed position', async () => {
+    const { api } = apiWith(Response.json({ qty: 1 }));
+    await expect(api.getPosition('SOLUSDT')).rejects.toThrow('invalid position');
+  });
+
   it('rejects a malformed quote', async () => {
     const { api } = apiWith(Response.json({ price: 'abc' }));
     await expect(api.getQuote('SOLUSDT')).rejects.toThrow('invalid quote');

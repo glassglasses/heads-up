@@ -6,7 +6,7 @@ import {
   type CardController,
   type CardTimers,
 } from '../cards/controller.ts';
-import { formatCard, formatIdle, type QuoteState } from '../cards/format.ts';
+import { formatCard, formatIdle, type Holding, type QuoteState } from '../cards/format.ts';
 import { createHistoryCursor } from '../cards/history-cursor.ts';
 import type { Gesture } from '../input.ts';
 import type { LatencyTracker } from '../latency.ts';
@@ -22,7 +22,7 @@ export interface HeadsUpDeps {
   mode?: ListeningMode;
   stt: SttProvider;
   matcher: Matcher;
-  api: Pick<Api, 'getQuote' | 'getWhy' | 'placeOrder' | 'pollOrder'>;
+  api: Pick<Api, 'getQuote' | 'getWhy' | 'placeOrder' | 'pollOrder' | 'getPosition'>;
   orderUsd: number;
   setMic(on: boolean): Promise<boolean>;
   onListeningChange?(listening: boolean): void;
@@ -57,6 +57,8 @@ const browserTimers: CardTimers = {
 export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
   const quotes = new Map<string, QuoteState>();
   const whys = new Map<string, string>();
+  const holdings = new Map<string, Holding>();
+  const positionRequests = new Map<string, number>();
   const cursor = createHistoryCursor();
   let previousInterim = new Set<string>();
   let listening = false;
@@ -92,6 +94,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
         quote: quotes.get(card.id) ?? { status: 'loading' },
         listening,
         ...whyOf(card.id),
+        ...holdingOf(card.id),
         ...(index === null
           ? { hint: 'tap: buy $' + String(orderUsd) + ' (testnet)' }
           : { position: { index: index + 1, total: history.length } }),
@@ -104,10 +107,32 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
     return why === undefined ? {} : { why };
   };
 
+  const holdingOf = (id: string): { holding?: Holding } => {
+    const holding = holdings.get(id);
+    return holding === undefined ? {} : { holding };
+  };
+
+  const loadPosition = (card: Card) => {
+    const request = (positionRequests.get(card.id) ?? 0) + 1;
+    positionRequests.set(card.id, request);
+    deps.api
+      .getPosition(card.pair)
+      .then((holding) => {
+        const latest = positionRequests.get(card.id) === request;
+        if (!latest || !cards.history().some((c) => c.id === card.id)) return;
+        if (holding) holdings.set(card.id, holding);
+        else holdings.delete(card.id);
+        render();
+      })
+      .catch((err: unknown) => deps.onWarning?.(asError(err)));
+  };
+
   const pruneQuotes = () => {
     const kept = new Set(cards.history().map((c) => c.id));
     for (const id of quotes.keys()) if (!kept.has(id)) quotes.delete(id);
     for (const id of whys.keys()) if (!kept.has(id)) whys.delete(id);
+    for (const id of holdings.keys()) if (!kept.has(id)) holdings.delete(id);
+    for (const id of positionRequests.keys()) if (!kept.has(id)) positionRequests.delete(id);
   };
 
   const loadWhy = (card: Card, changePercent: number) => {
@@ -133,6 +158,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
         quotes.set(card.id, { status: 'ready', quote });
         deps.latency?.reached('cardToPrice', card.id);
         loadWhy(card, quote.changePercent);
+        loadPosition(card);
       })
       .catch((err: unknown) => {
         quotes.set(card.id, { status: 'error' });
@@ -164,6 +190,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
     onView: (view) => {
       if (stopped) return;
       if (view === null) cards.release();
+      if (view?.kind === 'filled' && !view.earlier) loadPosition(view.card);
       orderView = view;
       render();
     },

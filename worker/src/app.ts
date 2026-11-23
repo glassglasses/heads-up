@@ -4,6 +4,7 @@ import type { AppEnv } from './env';
 import { APP_KEY_HEADER, requireAppKey } from './middleware/app-key';
 import { rateLimit } from './middleware/rate-limit';
 import { orderRoutes } from './routes/order';
+import { positionRoute } from './routes/position';
 import { quoteRoute } from './routes/quote';
 import { sttTokenRoute } from './routes/stt-token';
 import { whyRoute } from './routes/why';
@@ -39,6 +40,7 @@ export function createApp(options: AppOptions = {}) {
   api.route('/', sttTokenRoute(upstream));
   api.route('/', quoteRoute(upstream, options.now ?? Date.now));
   api.route('/', orderRoutes({ fetch: upstream, now: options.now ?? Date.now }));
+  api.route('/', positionRoute({ fetch: upstream, now: options.now ?? Date.now }));
   api.route(
     '/',
     whyRoute({
