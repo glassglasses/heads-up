@@ -1,0 +1,20 @@
+{
+  "package_id": "com.glassglasses.headsup",
+  "edition": "202601",
+  "name": "Heads Up",
+  "version": "0.1.0",
+  "min_sdk_version": "0.0.14",
+  "entrypoint": "index.html",
+  "permissions": [
+    {
+      "name": "g2-microphone",
+      "desc": "Listens for crypto assets mentioned in conversation. Audio is streamed for transcription and never stored."
+    },
+    {
+      "name": "network",
+      "desc": "Streams audio to speech-to-text and fetches prices, news and testnet orders from the Heads Up backend.",
+      "whitelist": ["https://api.deepgram.com", "wss://api.deepgram.com"]
+    }
+  ],
+  "supported_languages": ["en"]
+}
