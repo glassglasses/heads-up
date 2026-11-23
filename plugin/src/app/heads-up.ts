@@ -9,6 +9,7 @@ import {
 import { formatCard, formatIdle, type QuoteState } from '../cards/format.ts';
 import { createHistoryCursor } from '../cards/history-cursor.ts';
 import type { Gesture } from '../input.ts';
+import type { LatencyTracker } from '../latency.ts';
 import { createOrderFlow, type OrderView } from '../order/flow.ts';
 import { formatOrder } from '../order/format.ts';
 import type { SttProvider, TranscriptSegment } from '../stt/provider.ts';
@@ -28,6 +29,7 @@ export interface HeadsUpDeps {
   onTranscript?(segment: TranscriptSegment): void;
   onError?(error: Error): void;
   onWarning?(error: Error): void;
+  latency?: LatencyTracker;
   now?: () => number;
   timers?: CardTimers;
   newId?: () => string;
@@ -63,6 +65,8 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
   let wanted = false;
   let started = false;
   let reported = false;
+  // Set only while the current transcript segment is offering cards, so queued cards are not timed.
+  let segmentAt: number | null = null;
   const timers = deps.timers ?? browserTimers;
   let orderView: OrderView | null = null;
   const orderHint = 'tap: buy $' + String(deps.orderUsd) + ' (testnet)';
@@ -109,9 +113,13 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
       .getWhy({ symbol: card.symbol, name: card.name, kind: card.kind, changePercent })
       .then((why) => {
         whys.set(card.id, why.kind === 'flat' ? 'flat over 24h' : why.reason);
+        deps.latency?.reached('cardToWhy', card.id);
         render();
       })
-      .catch((err: unknown) => deps.onWarning?.(asError(err)));
+      .catch((err: unknown) => {
+        deps.latency?.abandon(card.id);
+        deps.onWarning?.(asError(err));
+      });
   };
 
   const loadQuote = (card: Card) => {
@@ -121,10 +129,12 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
       .getQuote(card.pair)
       .then((quote) => {
         quotes.set(card.id, { status: 'ready', quote });
+        deps.latency?.reached('cardToPrice', card.id);
         loadWhy(card, quote.changePercent);
       })
       .catch((err: unknown) => {
         quotes.set(card.id, { status: 'error' });
+        deps.latency?.abandon(card.id);
         deps.onWarning?.(asError(err));
       })
       .finally(render);
@@ -134,6 +144,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
     onChange: (card) => {
       if (stopped) return;
       if (card) {
+        deps.latency?.shown(card.id, segmentAt);
         cursor.reset();
         loadQuote(card);
       }
@@ -177,15 +188,20 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
   const onSegment = (segment: TranscriptSegment) => {
     if (stopped || !listening) return;
     deps.onTranscript?.(segment);
-    const detections = deps.matcher.match(segment.text);
-    if (segment.isFinal) {
-      previousInterim = new Set();
-      offer(detections);
-      return;
+    segmentAt = deps.latency?.now() ?? null;
+    try {
+      const detections = deps.matcher.match(segment.text);
+      if (segment.isFinal) {
+        previousInterim = new Set();
+        offer(detections);
+        return;
+      }
+      const current = new Set(detections.map((d) => d.symbol));
+      offer(detections.filter((d) => previousInterim.has(d.symbol)));
+      previousInterim = current;
+    } finally {
+      segmentAt = null;
     }
-    const current = new Set(detections.map((d) => d.symbol));
-    offer(detections.filter((d) => previousInterim.has(d.symbol)));
-    previousInterim = current;
   };
 
   const setListening = async (on: boolean) => {
