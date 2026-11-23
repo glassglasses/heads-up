@@ -20,9 +20,22 @@ export interface OrderRequest {
   quoteUsd: number;
 }
 
+export interface WhyRequest {
+  symbol: string;
+  name: string;
+  kind: 'crypto' | 'stock';
+  changePercent: number;
+}
+
+export interface WhyResult {
+  reason: string;
+  kind: 'flat' | 'none' | 'news';
+}
+
 export interface Api {
   getSttToken(): Promise<string>;
   getQuote(pair: string): Promise<QuoteView>;
+  getWhy(request: WhyRequest): Promise<WhyResult>;
   placeOrder(request: OrderRequest): Promise<OrderResult>;
   pollOrder(clientOrderId: string, pair: string): Promise<OrderResult>;
 }
@@ -124,6 +137,23 @@ export function createApi(options: ApiOptions): Api {
         throw new Error(`/quote/${pair} returned an invalid quote`);
       }
       return { price: body.price, changePercent: body.changePercent };
+    },
+    async getWhy(why) {
+      const query = new URLSearchParams({
+        symbol: why.symbol,
+        name: why.name,
+        kind: why.kind,
+        change: why.changePercent.toFixed(2),
+      });
+      const body = await request(`/why?${query.toString()}`);
+      const kind = body.kind;
+      if (
+        typeof body.reason !== 'string' ||
+        (kind !== 'flat' && kind !== 'none' && kind !== 'news')
+      ) {
+        throw new Error('/why returned an invalid answer');
+      }
+      return { reason: body.reason, kind };
     },
     async placeOrder(order) {
       try {

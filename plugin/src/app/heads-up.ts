@@ -17,7 +17,7 @@ export interface HeadsUpDeps {
   display: { show(text: string): void };
   stt: SttProvider;
   matcher: Matcher;
-  api: Pick<Api, 'getQuote' | 'placeOrder' | 'pollOrder'>;
+  api: Pick<Api, 'getQuote' | 'getWhy' | 'placeOrder' | 'pollOrder'>;
   orderUsd: number;
   setMic(on: boolean): Promise<boolean>;
   onListeningChange?(listening: boolean): void;
@@ -46,6 +46,7 @@ const browserTimers: CardTimers = {
 
 export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
   const quotes = new Map<string, QuoteState>();
+  const whys = new Map<string, string>();
   const cursor = createHistoryCursor();
   let previousInterim = new Set<string>();
   let listening = false;
@@ -72,6 +73,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
         asset: card,
         quote: quotes.get(card.id) ?? { status: 'loading' },
         listening,
+        ...whyOf(card.id),
         ...(index === null
           ? { hint: orderHint }
           : { position: { index: index + 1, total: history.length } }),
@@ -79,9 +81,25 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
     );
   };
 
+  const whyOf = (id: string): { why?: string } => {
+    const why = whys.get(id);
+    return why === undefined ? {} : { why };
+  };
+
   const pruneQuotes = () => {
     const kept = new Set(cards.history().map((c) => c.id));
     for (const id of quotes.keys()) if (!kept.has(id)) quotes.delete(id);
+    for (const id of whys.keys()) if (!kept.has(id)) whys.delete(id);
+  };
+
+  const loadWhy = (card: Card, changePercent: number) => {
+    deps.api
+      .getWhy({ symbol: card.symbol, name: card.name, kind: card.kind, changePercent })
+      .then((why) => {
+        whys.set(card.id, why.kind === 'flat' ? 'flat over 24h' : why.reason);
+        render();
+      })
+      .catch((err: unknown) => deps.onError?.(asError(err)));
   };
 
   const loadQuote = (card: Card) => {
@@ -89,7 +107,10 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
     pruneQuotes();
     deps.api
       .getQuote(card.pair)
-      .then((quote) => quotes.set(card.id, { status: 'ready', quote }))
+      .then((quote) => {
+        quotes.set(card.id, { status: 'ready', quote });
+        loadWhy(card, quote.changePercent);
+      })
       .catch((err: unknown) => {
         quotes.set(card.id, { status: 'error' });
         deps.onError?.(asError(err));

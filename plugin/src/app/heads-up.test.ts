@@ -1,6 +1,6 @@
 import { createMatcher, type LexiconAsset } from '@heads-up/detector';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { OrderRequest, OrderResult } from '../api.ts';
+import type { OrderRequest, OrderResult, WhyResult } from '../api.ts';
 import type { CardTimers } from '../cards/controller.ts';
 import type { QuoteView } from '../cards/format.ts';
 import type { SttHandlers } from '../stt/provider.ts';
@@ -26,6 +26,7 @@ const assets: LexiconAsset[] = [
 
 const noTimers: CardTimers = { setTimeout: () => 0, clearTimeout: () => {} };
 const noOrders = {
+  getWhy: (): Promise<WhyResult> => Promise.resolve({ reason: 'flat', kind: 'flat' }),
   placeOrder: (): Promise<OrderResult> => Promise.resolve({ status: 'pending' }),
   pollOrder: (): Promise<OrderResult> => Promise.resolve({ status: 'pending' }),
 };
@@ -147,6 +148,7 @@ describe('createHeadsUp lifecycle', () => {
       micResults?: boolean[];
       quote?: () => Promise<QuoteView>;
       placeOrder?: (request: OrderRequest) => Promise<OrderResult>;
+      getWhy?: () => Promise<WhyResult>;
     } = {},
   ) {
     let handlers: SttHandlers | null = null;
@@ -172,6 +174,7 @@ describe('createHeadsUp lifecycle', () => {
       matcher: createMatcher(assets),
       api: {
         getQuote: options.quote ?? (() => Promise.resolve({ price: 1, changePercent: 1 })),
+        getWhy: options.getWhy ?? noOrders.getWhy,
         placeOrder: options.placeOrder ?? noOrders.placeOrder,
         pollOrder: noOrders.pollOrder,
       },
@@ -306,6 +309,7 @@ describe('createHeadsUp orders', () => {
           return placeOrder(request);
         },
         pollOrder: noOrders.pollOrder,
+        getWhy: noOrders.getWhy,
       },
       orderUsd: 50,
       setMic: () => Promise.resolve(true),
@@ -349,5 +353,55 @@ describe('createHeadsUp orders', () => {
     app.handleGesture('tap');
     app.handleGesture('tap');
     expect(requests).toEqual([]);
+  });
+});
+
+describe('createHeadsUp why line', () => {
+  it('shows the explanation once the quote is known', async () => {
+    const screens: string[] = [];
+    const calls: unknown[] = [];
+    const stt = createScriptedStt();
+    const app = createHeadsUp({
+      display: { show: (text) => screens.push(text) },
+      stt,
+      matcher: createMatcher(assets),
+      api: {
+        ...noOrders,
+        getQuote: () => Promise.resolve({ price: 187.4, changePercent: 6.2 }),
+        getWhy: (request) => {
+          calls.push(request);
+          return Promise.resolve({ reason: 'Record ETF inflows', kind: 'news' });
+        },
+      },
+      orderUsd: 50,
+      setMic: () => Promise.resolve(true),
+      timers: noTimers,
+    });
+    await app.start();
+    stt.say('solana');
+    await settle();
+    expect(calls).toEqual([{ symbol: 'SOL', name: 'Solana', kind: 'crypto', changePercent: 6.2 }]);
+    expect(screens.at(-1)).toContain('Record ETF inflows');
+  });
+
+  it('labels a flat move', async () => {
+    const { app, emit, screens } = (() => {
+      const shown: string[] = [];
+      const scripted = createScriptedStt();
+      const instance = createHeadsUp({
+        display: { show: (text) => shown.push(text) },
+        stt: scripted,
+        matcher: createMatcher(assets),
+        api: { ...noOrders, getQuote: () => Promise.resolve({ price: 1, changePercent: 0.2 }) },
+        orderUsd: 50,
+        setMic: () => Promise.resolve(true),
+        timers: noTimers,
+      });
+      return { app: instance, emit: (t: string) => scripted.say(t), screens: shown };
+    })();
+    await app.start();
+    emit('bitcoin');
+    await settle();
+    expect(screens.at(-1)).toContain('flat over 24h');
   });
 });
