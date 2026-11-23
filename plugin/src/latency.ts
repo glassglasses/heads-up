@@ -1,4 +1,4 @@
-export type LatencyStage = 'card' | 'quote' | 'why';
+export type LatencyStage = 'segmentToCard' | 'cardToPrice' | 'cardToWhy';
 
 export interface LatencyStats {
   count: number;
@@ -7,15 +7,20 @@ export interface LatencyStats {
 }
 
 export interface LatencyTracker {
-  heard(symbol: string): void;
-  shown(symbol: string, cardId: string): void;
-  reached(stage: Exclude<LatencyStage, 'card'>, cardId: string): void;
+  now(): number;
+  /** A card appeared; `segmentAt` is set only when the current transcript segment triggered it. */
+  shown(cardId: string, segmentAt: number | null): void;
+  reached(stage: Exclude<LatencyStage, 'segmentToCard'>, cardId: string): void;
+  abandon(cardId: string): void;
   summary(): Record<LatencyStage, LatencyStats | null>;
 }
 
 const MEDIAN = 0.5;
 const P90 = 0.9;
+export const MAX_SAMPLES = 500;
+const MAX_OPEN_CARDS = 50;
 
+// Nearest-rank percentile: for an even count the median is the upper middle value.
 function percentile(sorted: number[], q: number): number {
   const index = Math.min(sorted.length - 1, Math.ceil(q * sorted.length) - 1);
   return sorted[Math.max(0, index)] ?? 0;
@@ -27,31 +32,46 @@ function stats(values: number[]): LatencyStats | null {
   return { count: values.length, p50: percentile(sorted, MEDIAN), p90: percentile(sorted, P90) };
 }
 
-/** Times each stage from the transcript segment in which the asset was first heard. */
 export function createLatencyTracker(now: () => number = () => performance.now()): LatencyTracker {
-  const heardAt = new Map<string, number>();
-  const cardStart = new Map<string, number>();
-  const samples: Record<LatencyStage, number[]> = { card: [], quote: [], why: [] };
+  const shownAt = new Map<string, number>();
+  const samples: Record<LatencyStage, number[]> = {
+    segmentToCard: [],
+    cardToPrice: [],
+    cardToWhy: [],
+  };
+
+  const record = (stage: LatencyStage, value: number) => {
+    const list = samples[stage];
+    list.push(value);
+    if (list.length > MAX_SAMPLES) list.shift();
+  };
 
   return {
-    heard(symbol) {
-      if (!heardAt.has(symbol)) heardAt.set(symbol, now());
-    },
-    shown(symbol, cardId) {
-      const start = heardAt.get(symbol);
-      heardAt.delete(symbol);
-      if (start === undefined) return;
-      cardStart.set(cardId, start);
-      samples.card.push(now() - start);
+    now,
+    shown(cardId, segmentAt) {
+      const t = now();
+      if (segmentAt !== null) record('segmentToCard', t - segmentAt);
+      shownAt.set(cardId, t);
+      if (shownAt.size > MAX_OPEN_CARDS) {
+        const oldest = shownAt.keys().next().value;
+        if (oldest !== undefined) shownAt.delete(oldest);
+      }
     },
     reached(stage, cardId) {
-      const start = cardStart.get(cardId);
+      const start = shownAt.get(cardId);
       if (start === undefined) return;
-      samples[stage].push(now() - start);
-      if (stage === 'why') cardStart.delete(cardId);
+      record(stage, now() - start);
+      if (stage === 'cardToWhy') shownAt.delete(cardId);
+    },
+    abandon(cardId) {
+      shownAt.delete(cardId);
     },
     summary() {
-      return { card: stats(samples.card), quote: stats(samples.quote), why: stats(samples.why) };
+      return {
+        segmentToCard: stats(samples.segmentToCard),
+        cardToPrice: stats(samples.cardToPrice),
+        cardToWhy: stats(samples.cardToWhy),
+      };
     },
   };
 }

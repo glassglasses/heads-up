@@ -1,54 +1,50 @@
 import { describe, expect, it } from 'vitest';
-import { createLatencyTracker } from './latency.ts';
+import { MAX_SAMPLES, createLatencyTracker } from './latency.ts';
 
 describe('createLatencyTracker', () => {
-  it('measures each stage from the first time the asset was heard', () => {
-    let t = 0;
+  it('measures the card from its segment and later stages from the card', () => {
+    let t = 1_000;
     const tracker = createLatencyTracker(() => t);
-    tracker.heard('SOL');
-    t = 100;
-    tracker.heard('SOL');
-    t = 200;
-    tracker.shown('SOL', 'c1');
-    t = 900;
-    tracker.reached('quote', 'c1');
-    t = 2_500;
-    tracker.reached('why', 'c1');
+    t = 1_040;
+    tracker.shown('c1', 1_000);
+    t = 1_940;
+    tracker.reached('cardToPrice', 'c1');
+    t = 3_040;
+    tracker.reached('cardToWhy', 'c1');
     expect(tracker.summary()).toEqual({
-      card: { count: 1, p50: 200, p90: 200 },
-      quote: { count: 1, p50: 900, p90: 900 },
-      why: { count: 1, p50: 2_500, p90: 2_500 },
+      segmentToCard: { count: 1, p50: 40, p90: 40 },
+      cardToPrice: { count: 1, p50: 900, p90: 900 },
+      cardToWhy: { count: 1, p50: 2_000, p90: 2_000 },
     });
   });
 
-  it('starts fresh for a later mention even if the earlier card never got its why line', () => {
-    let t = 0;
-    const tracker = createLatencyTracker(() => t);
-    tracker.heard('SOL');
-    tracker.shown('SOL', 'c1');
-    t = 60_000;
-    tracker.heard('SOL');
-    t = 60_300;
-    tracker.shown('SOL', 'c2');
-    expect(tracker.summary().card).toEqual({ count: 2, p50: 0, p90: 300 });
+  it('does not count queue time for a card shown later', () => {
+    const tracker = createLatencyTracker(() => 50_000);
+    tracker.shown('queued', null);
+    expect(tracker.summary().segmentToCard).toBeNull();
   });
 
-  it('ignores cards whose asset was never heard', () => {
+  it('forgets an abandoned card', () => {
     const tracker = createLatencyTracker(() => 0);
-    tracker.shown('BTC', 'c1');
-    tracker.reached('quote', 'c1');
-    expect(tracker.summary()).toEqual({ card: null, quote: null, why: null });
+    tracker.shown('c1', null);
+    tracker.abandon('c1');
+    tracker.reached('cardToWhy', 'c1');
+    expect(tracker.summary().cardToWhy).toBeNull();
   });
 
-  it('reports median and 90th percentile', () => {
+  it('keeps a bounded number of samples', () => {
+    const tracker = createLatencyTracker(() => 0);
+    for (let i = 0; i < MAX_SAMPLES + 20; i++) tracker.shown(`c${i}`, 0);
+    expect(tracker.summary().segmentToCard?.count).toBe(MAX_SAMPLES);
+  });
+
+  it('reports the nearest-rank median and 90th percentile', () => {
     let t = 0;
     const tracker = createLatencyTracker(() => t);
     for (let i = 1; i <= 10; i++) {
-      t = 0;
-      tracker.heard(`A${i}`);
       t = i * 100;
-      tracker.shown(`A${i}`, `c${i}`);
+      tracker.shown(`c${i}`, 0);
     }
-    expect(tracker.summary().card).toEqual({ count: 10, p50: 500, p90: 900 });
+    expect(tracker.summary().segmentToCard).toEqual({ count: 10, p50: 500, p90: 900 });
   });
 });

@@ -60,13 +60,15 @@ async function main() {
   phone.setMode(mode);
 
   const latency = debug ? createLatencyTracker() : undefined;
-  if (latency) {
-    Object.assign(window, { headsUpLatency: () => latency.summary() });
-    setInterval(
-      () => console.info(`${LATENCY_LOG_PREFIX}${JSON.stringify(latency.summary())}`),
-      LATENCY_LOG_MS,
-    );
-  }
+  const latencyLog = latency
+    ? setInterval(
+        () => console.info(`${LATENCY_LOG_PREFIX}${JSON.stringify(latency.summary())}`),
+        LATENCY_LOG_MS,
+      )
+    : null;
+  const stopLatencyLog = () => {
+    if (latencyLog !== null) clearInterval(latencyLog);
+  };
 
   const app = createHeadsUp({
     mode,
@@ -118,6 +120,7 @@ async function main() {
       return;
     }
     if (gesture === 'exit') {
+      stopLatencyLog();
       app.stop();
       unsubscribe();
       return;
@@ -129,6 +132,7 @@ async function main() {
     await app.start();
     if (scripted && demoRequested(window.location.search)) demoPending = true;
   } catch (err) {
+    stopLatencyLog();
     unsubscribe();
     app.stop();
     const message = err instanceof Error ? err.message : String(err);

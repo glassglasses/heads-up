@@ -532,3 +532,62 @@ describe('createHeadsUp mode races', () => {
     expect(changes).toEqual([false]);
   });
 });
+
+describe('createHeadsUp latency wiring', () => {
+  function trackedApp(quote: () => Promise<QuoteView>) {
+    const calls: string[] = [];
+    let clock = 100;
+    const stt = createScriptedStt();
+    const app = createHeadsUp({
+      display: { show: () => {} },
+      stt,
+      matcher: createMatcher(assets),
+      api: { ...noOrders, getQuote: quote },
+      orderUsd: 50,
+      setMic: () => Promise.resolve(true),
+      timers: noTimers,
+      newId: (() => {
+        let n = 0;
+        return () => `c${++n}`;
+      })(),
+      latency: {
+        now: () => clock++,
+        shown: (id, segmentAt) =>
+          calls.push(`shown ${id} ${segmentAt === null ? 'queued' : 'live'}`),
+        reached: (stage, id) => calls.push(`${stage} ${id}`),
+        abandon: (id) => calls.push(`abandon ${id}`),
+        summary: () => ({ segmentToCard: null, cardToPrice: null, cardToWhy: null }),
+      },
+    });
+    return { app, stt, calls };
+  }
+
+  it('times a card shown by the current segment and its later stages', async () => {
+    const { app, stt, calls } = trackedApp(() => Promise.resolve({ price: 1, changePercent: 3 }));
+    await app.start();
+    stt.say('solana');
+    await settle();
+    expect(calls).toEqual(['shown c1 live', 'cardToPrice c1', 'cardToWhy c1']);
+  });
+
+  it('does not time a card that waited in the queue', async () => {
+    const { app, stt, calls } = trackedApp(() => Promise.resolve({ price: 1, changePercent: 3 }));
+    await app.start();
+    stt.say('solana and bitcoin');
+    await settle();
+    app.cards.dismiss();
+    await settle();
+    expect(calls.filter((c) => c.startsWith('shown'))).toEqual([
+      'shown c1 live',
+      'shown c2 queued',
+    ]);
+  });
+
+  it('releases a card whose price failed', async () => {
+    const { app, stt, calls } = trackedApp(() => Promise.reject(new Error('down')));
+    await app.start();
+    stt.say('solana');
+    await settle();
+    expect(calls).toContain('abandon c1');
+  });
+});
