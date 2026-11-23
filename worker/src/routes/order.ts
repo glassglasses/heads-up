@@ -144,7 +144,7 @@ export function orderRoutes(options: OrderRouteOptions) {
   const settle = async (client: BinanceClient, id: string, pair: string): Promise<Outcome> => {
     const record = await store.get(id);
     if (record && record.state !== 'pending') return record;
-    const found = await lookup(client, id, pair);
+    const found = await lookup(client, id, record?.state === 'pending' ? record.pair : pair);
     if (found !== 'not_found') return remember(id, found);
     if (record?.state !== 'pending') return { state: 'unknown' };
     const serverTime = await client.serverTime();

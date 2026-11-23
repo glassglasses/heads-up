@@ -212,6 +212,21 @@ describe('order routes', () => {
     ]);
   });
 
+  it('settles with the stored pair even if a poll names another one', async () => {
+    binance.placement = () => Promise.reject(new TypeError('network'));
+    await order(valid);
+    binance.orders.set(id, FILLED);
+    binance.serverTime = clock + RECV_WINDOW_MS + SETTLE_MARGIN_MS;
+    const res = await poll(id, 'ETHUSDT');
+    expect(await res.json()).toMatchObject({ status: 'filled', pair: 'SOLUSDT' });
+  });
+
+  it('keeps the attempt pending when Binance reports an unknown execution status', async () => {
+    binance.placement = () =>
+      Response.json({ code: -1007, msg: 'Timeout waiting for response' }, { status: 408 });
+    expect((await order(valid)).status).toBe(202);
+  });
+
   it('stays pending when the lookup itself fails', async () => {
     binance.placement = () => Promise.reject(new TypeError('network'));
     await order(valid);

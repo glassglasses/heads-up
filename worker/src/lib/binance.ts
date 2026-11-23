@@ -15,6 +15,7 @@ export interface BinanceError {
 }
 
 const SERVER_ERROR = 500;
+const UNKNOWN_EXECUTION_CODES = new Set([-1006, -1007]);
 
 export type BinanceResult<T> = { ok: true; data: T } | { ok: false; error: BinanceError };
 
@@ -52,13 +53,17 @@ export function createBinanceClient(
       const res = await fetcher(url, { ...init, signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
       const body = (await res.json().catch(() => null)) as { code?: unknown; msg?: unknown } | null;
       if (res.ok && body !== null && typeof body === 'object') return { ok: true, data: body as T };
+      const code = typeof body?.code === 'number' ? body.code : null;
       return {
         ok: false,
         error: {
           status: res.status,
-          code: typeof body?.code === 'number' ? body.code : null,
+          code,
           message: typeof body?.msg === 'string' ? body.msg : `HTTP ${res.status}`,
-          uncertain: res.ok || res.status >= SERVER_ERROR,
+          uncertain:
+            res.ok ||
+            res.status >= SERVER_ERROR ||
+            (code !== null && UNKNOWN_EXECUTION_CODES.has(code)),
         },
       };
     } catch (err) {
