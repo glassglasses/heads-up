@@ -4,6 +4,7 @@ import { createApi } from './api.ts';
 import { createHeadsUp } from './app/heads-up.ts';
 import { formatIdle } from './cards/format.ts';
 import { readConfig } from './config.ts';
+import { demoRequested, playDemo } from './demo.ts';
 import { createDisplay } from './display.ts';
 import { gestureOf } from './input.ts';
 import { mountPhoneScreen } from './phone.ts';
@@ -31,6 +32,7 @@ async function main() {
   } else {
     const scripted = createScriptedStt();
     phone.onSay((text) => scripted.say(text));
+    if (demoRequested(window.location.search)) playDemo((text) => scripted.say(text));
     stt = scripted;
   }
 

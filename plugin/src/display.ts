@@ -1,5 +1,6 @@
 import {
   CreateStartUpPageContainer,
+  RebuildPageContainer,
   StartUpPageCreateResult,
   TextContainerProperty,
   TextContainerUpgrade,
@@ -31,10 +32,13 @@ export async function createDisplay(bridge: EvenAppBridge, initial: string): Pro
     content: initial,
     isEventCapture: 1,
   });
-  const result = await bridge.createStartUpPageContainer(
-    new CreateStartUpPageContainer({ containerTotalNum: 1, textObject: [main] }),
-  );
-  if (result !== StartUpPageCreateResult.success) {
+  const page = { containerTotalNum: 1, textObject: [main] };
+  const result = await bridge.createStartUpPageContainer(new CreateStartUpPageContainer(page));
+  // The startup page can only be created once per app session; a WebView reload must rebuild it.
+  if (result === StartUpPageCreateResult.invalid) {
+    const rebuilt = await bridge.rebuildPageContainer(new RebuildPageContainer(page));
+    if (!rebuilt) throw new Error('rebuildPageContainer failed after a reload');
+  } else if (result !== StartUpPageCreateResult.success) {
     throw new Error(`createStartUpPageContainer failed with code ${result}`);
   }
 
