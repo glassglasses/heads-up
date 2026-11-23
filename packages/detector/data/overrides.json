@@ -1,0 +1,232 @@
+{
+  "quoteAsset": "USDT",
+  "cryptoLimit": 100,
+  "excludeBases": [
+    "USDC",
+    "USD1",
+    "RLUSD",
+    "FDUSD",
+    "EUR",
+    "XUSD",
+    "RWUSD",
+    "USDE",
+    "BFUSD",
+    "TUSD",
+    "DAI",
+    "PAXG",
+    "XAUT",
+    "WBTC",
+    "U",
+    "USDEB"
+  ],
+  "stocks": {
+    "NVDAB": {
+      "symbol": "NVDA",
+      "name": "Nvidia"
+    },
+    "TSLAB": {
+      "symbol": "TSLA",
+      "name": "Tesla"
+    },
+    "AAPLB": {
+      "symbol": "AAPL",
+      "name": "Apple"
+    },
+    "MSFTB": {
+      "symbol": "MSFT",
+      "name": "Microsoft"
+    },
+    "GOOGLB": {
+      "symbol": "GOOGL",
+      "name": "Alphabet"
+    },
+    "AMZNB": {
+      "symbol": "AMZN",
+      "name": "Amazon"
+    },
+    "METAB": {
+      "symbol": "META",
+      "name": "Meta"
+    },
+    "NFLXB": {
+      "symbol": "NFLX",
+      "name": "Netflix"
+    },
+    "AMDB": {
+      "symbol": "AMD",
+      "name": "AMD"
+    },
+    "AVGOB": {
+      "symbol": "AVGO",
+      "name": "Broadcom"
+    },
+    "ORCLB": {
+      "symbol": "ORCL",
+      "name": "Oracle"
+    },
+    "INTCB": {
+      "symbol": "INTC",
+      "name": "Intel"
+    },
+    "TSMB": {
+      "symbol": "TSM",
+      "name": "TSMC"
+    },
+    "MUB": {
+      "symbol": "MU",
+      "name": "Micron"
+    },
+    "ASMLB": {
+      "symbol": "ASML",
+      "name": "ASML"
+    },
+    "QCOMB": {
+      "symbol": "QCOM",
+      "name": "Qualcomm"
+    },
+    "COINB": {
+      "symbol": "COIN",
+      "name": "Coinbase"
+    },
+    "HOODB": {
+      "symbol": "HOOD",
+      "name": "Robinhood"
+    },
+    "MSTRB": {
+      "symbol": "MSTR",
+      "name": "MicroStrategy"
+    },
+    "CRCLB": {
+      "symbol": "CRCL",
+      "name": "Circle"
+    },
+    "PLTRB": {
+      "symbol": "PLTR",
+      "name": "Palantir"
+    },
+    "CRWDB": {
+      "symbol": "CRWD",
+      "name": "CrowdStrike"
+    },
+    "SMCIB": {
+      "symbol": "SMCI",
+      "name": "Super Micro"
+    },
+    "DELLB": {
+      "symbol": "DELL",
+      "name": "Dell"
+    },
+    "BABAB": {
+      "symbol": "BABA",
+      "name": "Alibaba"
+    },
+    "SPYB": {
+      "symbol": "SPY",
+      "name": "S&P 500 ETF"
+    },
+    "QQQB": {
+      "symbol": "QQQ",
+      "name": "Nasdaq 100 ETF"
+    }
+  },
+  "cryptoNames": {
+    "HYPE": "Hyperliquid",
+    "BNB": "BNB"
+  },
+  "extraAliases": {
+    "BTC": ["bitcoins"],
+    "ETH": ["ether", "eth"],
+    "XRP": ["ripple"],
+    "DOGE": ["doge coin"],
+    "HYPE": ["hype"],
+    "BNB": ["binance coin"],
+    "AVAX": ["avalanche"],
+    "POL": ["polygon"],
+    "MSTRB": ["strategy", "micro strategy"],
+    "GOOGLB": ["google"],
+    "METAB": ["facebook"],
+    "SPYB": ["s and p", "s p 500", "spy"],
+    "QQQB": ["nasdaq", "triple q"],
+    "TSMB": ["taiwan semiconductor"],
+    "SMCIB": ["supermicro"],
+    "FET": ["fetch ai", "fetch"],
+    "ATOM": ["cosmos"],
+    "CRV": ["curve"],
+    "LDO": ["lido"],
+    "LUNC": ["luna classic"],
+    "EIGEN": ["eigenlayer"],
+    "GRAM": ["toncoin", "ton"]
+  },
+  "riskyWords": [
+    "one",
+    "link",
+    "near",
+    "dot",
+    "uni",
+    "gas",
+    "ape",
+    "sun",
+    "ray",
+    "ace",
+    "sent",
+    "night",
+    "chip",
+    "mega",
+    "kite",
+    "era",
+    "init",
+    "sky",
+    "trump",
+    "virtual",
+    "render",
+    "cyber",
+    "dash",
+    "cake",
+    "rare",
+    "blur",
+    "atom",
+    "dodo",
+    "nil",
+    "prom",
+    "pump",
+    "hype",
+    "apple",
+    "meta",
+    "oracle",
+    "intel",
+    "circle",
+    "strategy",
+    "amazon",
+    "spy",
+    "coin",
+    "move",
+    "sand",
+    "mana",
+    "flow",
+    "mint",
+    "pengu",
+    "allo",
+    "jupiter",
+    "aero",
+    "sei",
+    "dell",
+    "humanity",
+    "ethereum classic",
+    "plasma",
+    "momentum",
+    "quant",
+    "spark",
+    "orca",
+    "sentient",
+    "stacks",
+    "zen",
+    "plume",
+    "gram",
+    "midnight",
+    "stellar",
+    "avalanche",
+    "tron",
+    "optimism",
+    "cosmos"
+  ]
+}
