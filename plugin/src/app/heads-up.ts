@@ -60,6 +60,9 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
   let stopped = false;
   let mode: ListeningMode = deps.mode ?? 'continuous';
   let windowTimer: unknown = null;
+  let wanted = false;
+  let started = false;
+  let reported = false;
   const timers = deps.timers ?? browserTimers;
   let orderView: OrderView | null = null;
   const orderHint = 'tap: buy $' + String(deps.orderUsd) + ' (testnet)';
@@ -188,6 +191,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
   const setListening = async (on: boolean) => {
     if (toggling || stopped || on === listening) return;
     toggling = true;
+    let changed = false;
     try {
       const ok = await deps.setMic(on);
       if (stopped) {
@@ -196,6 +200,8 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
       }
       if (!ok) throw new Error(`microphone refused to turn ${on ? 'on' : 'off'}`);
       listening = on;
+      changed = true;
+      reported = true;
       previousInterim = new Set();
       deps.onListeningChange?.(on);
       render();
@@ -204,6 +210,13 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
     } finally {
       toggling = false;
     }
+    if (changed) await reconcile();
+  };
+
+  // The mic follows `wanted`; a request that lands during a toggle is applied once it ends.
+  const reconcile = async () => {
+    if (!started || stopped || toggling || listening === wanted) return;
+    await setListening(wanted);
   };
 
   const clearWindow = () => {
@@ -211,27 +224,26 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
     windowTimer = null;
   };
 
-  const openWindow = async () => {
-    await setListening(true);
-    if (!listening || mode !== 'on-demand') return;
-    clearWindow();
-    windowTimer = timers.setTimeout(() => {
-      windowTimer = null;
-      void setListening(false);
-    }, LISTEN_WINDOW_MS);
+  const want = (next: boolean) => {
+    wanted = next;
+    void reconcile();
   };
 
   const onLongPress = () => {
     if (mode === 'continuous') {
-      void setListening(!listening);
+      want(!wanted);
       return;
     }
-    if (listening) {
-      clearWindow();
-      void setListening(false);
-    } else {
-      void openWindow();
+    clearWindow();
+    if (wanted) {
+      want(false);
+      return;
     }
+    windowTimer = timers.setTimeout(() => {
+      windowTimer = null;
+      want(false);
+    }, LISTEN_WINDOW_MS);
+    want(true);
   };
 
   return {
@@ -242,12 +254,15 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
       mode = next;
       clearWindow();
       render();
-      void setListening(next === 'continuous');
+      want(next === 'continuous');
     },
     async start() {
       render();
       await deps.stt.start({ onSegment, onError: (err) => deps.onError?.(err) });
-      if (mode === 'continuous') await setListening(true);
+      started = true;
+      wanted = mode === 'continuous';
+      await reconcile();
+      if (!reported) deps.onListeningChange?.(false);
     },
     stop() {
       if (stopped) return;

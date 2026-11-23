@@ -16,6 +16,7 @@ const EXIT_WITH_CONFIRMATION = 1;
 const TRANSCRIPT_KEEP_CHARS = 2_000;
 const ERROR_CHARS = 120;
 const MODE_KEY = 'listeningMode';
+const STORAGE_TIMEOUT_MS = 1_000;
 
 const config = readConfig(import.meta.env);
 const root = document.querySelector<HTMLElement>('#app');
@@ -37,7 +38,10 @@ async function main() {
   if (scripted) phone.onSay((text) => scripted.say(text));
 
   let finalText = '';
-  const storedMode = await bridge.getLocalStorage(MODE_KEY).catch(() => '');
+  const storedMode = await Promise.race([
+    bridge.getLocalStorage(MODE_KEY).catch(() => ''),
+    new Promise<string>((resolve) => setTimeout(() => resolve(''), STORAGE_TIMEOUT_MS)),
+  ]);
   const mode: ListeningMode = storedMode === 'on-demand' ? 'on-demand' : 'continuous';
   phone.setMode(mode);
 
