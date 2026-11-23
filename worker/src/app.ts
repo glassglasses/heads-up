@@ -1,0 +1,40 @@
+import { Hono } from 'hono';
+import { cors } from 'hono/cors';
+import type { AppEnv } from './env';
+import { APP_KEY_HEADER, requireAppKey } from './middleware/app-key';
+import { rateLimit } from './middleware/rate-limit';
+
+export interface AppOptions {
+  now?: () => number;
+}
+
+export function createApp(options: AppOptions = {}) {
+  const app = new Hono<AppEnv>();
+
+  // The plugin runs in a WebView whose origin is not documented, so CORS is
+  // open and access control relies on the app key instead.
+  app.use(
+    '*',
+    cors({
+      origin: '*',
+      allowHeaders: ['content-type', APP_KEY_HEADER],
+      allowMethods: ['GET', 'POST', 'OPTIONS'],
+      maxAge: 600,
+    }),
+  );
+
+  app.get('/health', (c) => c.json({ ok: true }));
+
+  const api = new Hono<AppEnv>();
+  api.use('*', rateLimit(options.now));
+  api.use('*', requireAppKey());
+  app.route('/', api);
+
+  app.notFound((c) => c.json({ error: 'not_found' }, 404));
+  app.onError((err, c) => {
+    console.error(err);
+    return c.json({ error: 'internal' }, 500);
+  });
+
+  return app;
+}
