@@ -1,6 +1,8 @@
 export interface TranscriptSegment {
   text: string;
   isFinal: boolean;
+  /** When the phone sent the last audio of this segment; must share the latency tracker's clock. */
+  audioEndAt?: number;
 }
 
 export interface SttHandlers {

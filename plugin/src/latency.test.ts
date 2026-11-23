@@ -12,10 +12,23 @@ describe('createLatencyTracker', () => {
     t = 3_040;
     tracker.reached('cardToWhy', 'c1');
     expect(tracker.summary()).toEqual({
+      audioToInterim: null,
+      audioToFinal: null,
       segmentToCard: { count: 1, p50: 40, p90: 40 },
       cardToPrice: { count: 1, p50: 900, p90: 900 },
       cardToWhy: { count: 1, p50: 2_000, p90: 2_000 },
     });
+  });
+
+  it('records speech-to-text delays and ignores impossible ones', () => {
+    const tracker = createLatencyTracker(() => 0);
+    tracker.measured('audioToFinal', 420);
+    tracker.measured('audioToFinal', -5);
+    tracker.measured('audioToInterim', Number.NaN);
+    expect([tracker.summary().audioToFinal, tracker.summary().audioToInterim]).toEqual([
+      { count: 1, p50: 420, p90: 420 },
+      null,
+    ]);
   });
 
   it('does not count queue time for a card shown later', () => {

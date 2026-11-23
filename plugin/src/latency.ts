@@ -1,4 +1,5 @@
-export type LatencyStage = 'segmentToCard' | 'cardToPrice' | 'cardToWhy';
+export type LatencyStage =
+  'audioToInterim' | 'audioToFinal' | 'segmentToCard' | 'cardToPrice' | 'cardToWhy';
 
 export interface LatencyStats {
   count: number;
@@ -10,7 +11,8 @@ export interface LatencyTracker {
   now(): number;
   /** A card appeared; `segmentAt` is set only when the current transcript segment triggered it. */
   shown(cardId: string, segmentAt: number | null): void;
-  reached(stage: Exclude<LatencyStage, 'segmentToCard'>, cardId: string): void;
+  reached(stage: 'cardToPrice' | 'cardToWhy', cardId: string): void;
+  measured(stage: 'audioToInterim' | 'audioToFinal', ms: number): void;
   abandon(cardId: string): void;
   summary(): Record<LatencyStage, LatencyStats | null>;
 }
@@ -35,6 +37,8 @@ function stats(values: number[]): LatencyStats | null {
 export function createLatencyTracker(now: () => number = () => performance.now()): LatencyTracker {
   const shownAt = new Map<string, number>();
   const samples: Record<LatencyStage, number[]> = {
+    audioToInterim: [],
+    audioToFinal: [],
     segmentToCard: [],
     cardToPrice: [],
     cardToWhy: [],
@@ -63,11 +67,16 @@ export function createLatencyTracker(now: () => number = () => performance.now()
       record(stage, now() - start);
       if (stage === 'cardToWhy') shownAt.delete(cardId);
     },
+    measured(stage, ms) {
+      if (Number.isFinite(ms) && ms >= 0) record(stage, ms);
+    },
     abandon(cardId) {
       shownAt.delete(cardId);
     },
     summary() {
       return {
+        audioToInterim: stats(samples.audioToInterim),
+        audioToFinal: stats(samples.audioToFinal),
         segmentToCard: stats(samples.segmentToCard),
         cardToPrice: stats(samples.cardToPrice),
         cardToWhy: stats(samples.cardToWhy),

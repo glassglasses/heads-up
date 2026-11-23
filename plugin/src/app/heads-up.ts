@@ -218,6 +218,10 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
     if (stopped || !listening) return;
     deps.onTranscript?.(segment);
     segmentAt = deps.latency?.now() ?? null;
+    if (segmentAt !== null && segment.audioEndAt !== undefined) {
+      const stage = segment.isFinal ? 'audioToFinal' : 'audioToInterim';
+      deps.latency?.measured(stage, segmentAt - segment.audioEndAt);
+    }
     try {
       const detections = deps.matcher.match(segment.text);
       if (segment.isFinal) {

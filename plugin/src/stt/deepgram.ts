@@ -16,6 +16,10 @@ export const MAX_BUFFERED_BYTES = 64 * 1024;
 export const MAX_KEYTERMS = 100;
 export const MAX_KEYTERM_WORDS = 500;
 const NORMAL_CLOSURE = 1000;
+const BYTES_PER_SECOND = 16_000 * 2;
+const MAX_SENT_LOG = 1_000;
+// Deepgram rounds start and duration to 2 decimals; this keeps a segment end from missing its own chunk.
+const AUDIO_END_TOLERANCE_S = 0.01;
 
 export type AuthScheme = 'bearer' | 'token';
 
@@ -47,6 +51,8 @@ interface ResolvedOptions {
 interface DeepgramMessage {
   type?: unknown;
   is_final?: unknown;
+  start?: unknown;
+  duration?: unknown;
   description?: unknown;
   channel?: { alternatives?: { transcript?: unknown }[] };
 }
@@ -106,6 +112,10 @@ class Session {
   private lastAudioAt: number;
   private readonly keepAlive: unknown;
   private reconnectTimer: unknown = null;
+  // Deepgram times results from the start of each stream, counting only the audio it received.
+  private audioSeconds = 0;
+  private sentLog: { audioEnd: number; at: number }[] = [];
+  private evictedAudioEnd = 0;
 
   constructor(
     private readonly options: ResolvedOptions,
@@ -125,6 +135,9 @@ class Session {
     await new Promise<void>((resolve, reject) => {
       ws.onopen = () => {
         this.lastAudioAt = this.options.now();
+        this.audioSeconds = 0;
+        this.sentLog = [];
+        this.evictedAudioEnd = 0;
         resolve();
       };
       ws.onclose = (event) => {
@@ -147,6 +160,20 @@ class Session {
     if (ws?.readyState !== SOCKET_OPEN || ws.bufferedAmount > MAX_BUFFERED_BYTES) return;
     ws.send(new Uint8Array(chunk));
     this.lastAudioAt = this.options.now();
+    this.audioSeconds += chunk.byteLength / BYTES_PER_SECOND;
+    this.sentLog.push({ audioEnd: this.audioSeconds, at: this.lastAudioAt });
+    if (this.sentLog.length > MAX_SENT_LOG) {
+      this.evictedAudioEnd = this.sentLog.shift()?.audioEnd ?? this.evictedAudioEnd;
+    }
+  }
+
+  private audioEndAt(message: DeepgramMessage): number | undefined {
+    const { start, duration } = message;
+    if (typeof start !== 'number' || typeof duration !== 'number') return undefined;
+    const end = start + duration - AUDIO_END_TOLERANCE_S;
+    // Its chunk was evicted: the oldest kept entry would date it too late.
+    if (end <= this.evictedAudioEnd) return undefined;
+    return this.sentLog.find((entry) => entry.audioEnd >= end)?.at;
   }
 
   end() {
@@ -176,7 +203,13 @@ class Session {
     this.reconnects = 0;
     const transcript = message.channel?.alternatives?.[0]?.transcript;
     const text = typeof transcript === 'string' ? transcript.trim() : '';
-    if (text) this.handlers.onSegment({ text, isFinal: message.is_final === true });
+    if (!text) return;
+    const audioEndAt = this.audioEndAt(message);
+    this.handlers.onSegment({
+      text,
+      isFinal: message.is_final === true,
+      ...(audioEndAt === undefined ? {} : { audioEndAt }),
+    });
   }
 
   private keepAliveTick() {
@@ -211,7 +244,7 @@ export function createDeepgramStt(options: DeepgramOptions): SttProvider {
     authScheme: options.authScheme ?? 'bearer',
     socketFactory: options.socketFactory ?? browserSocketFactory,
     timers: options.timers ?? browserTimers,
-    now: options.now ?? Date.now,
+    now: options.now ?? (() => performance.now()),
     url: buildListenUrl(options.keyterms),
   };
   let session: Session | null = null;
