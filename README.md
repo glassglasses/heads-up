@@ -26,7 +26,7 @@ Not verified live yet, because the accounts do not exist: Deepgram streaming, Bi
 2. **Recognize**: a local detector matches the transcript against a lexicon generated from Binance pairs, with spoken aliases ("bitcoin", "b t c", "nvidia"). Ambiguous words (link, one, apple, near...) only count with a finance word nearby. A card appears on a final result or on two agreeing interim results.
 3. **Show**: one card at a time on the 576x288 display: symbol, name, price, 24h change, then the explanation line. Swipe to browse earlier cards.
 4. **Explain**: the backend fetches recent headlines and asks Claude Haiku 5.5 for a one-line reason that must point to one of them and may only use numbers from it; otherwise the card shows "no clear catalyst". Moves under 1.5% show "flat over 24h" without asking the model. If news or the model is unavailable, the card simply has no explanation line. The price never comes from the model.
-5. **Act**: tap shows "Buy $50 SOL on Binance testnet?", tap again places a MARKET order. If the response is lost, the plugin polls the order instead of sending it again.
+5. **Act**: tap shows "Buy $50 SOL on Binance testnet?", tap again places a MARKET order. The amount ($25, $50 or $100) is a setting on the phone screen; an open confirm screen keeps the amount it shows. If the response is lost, the plugin polls the order instead of sending it again.
 
 Design, research and every deviation from the design: [`plan.md`](plan.md) (section 12 summarizes what is built).
 

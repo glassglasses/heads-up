@@ -11,7 +11,8 @@ export type OrderView =
 
 export interface OrderFlowOptions {
   api: Pick<Api, 'placeOrder' | 'pollOrder'>;
-  quoteUsd: number;
+  /** Read when the confirm screen opens; that amount is the one sent. */
+  quoteUsd(): number;
   timers: CardTimers;
   onView(view: OrderView | null): void;
 }
@@ -35,6 +36,8 @@ const message = (err: unknown) => (err instanceof Error ? err.message : String(e
 export function createOrderFlow(options: OrderFlowOptions): OrderFlow {
   const attempts = new Map<string, number>();
   const fills = new Map<string, OrderFill>();
+  // Until an attempt fails for sure, a retry reuses its order id, so it must show its amount.
+  const amounts = new Map<string, number>();
   let view: OrderView | null = null;
   let timer: unknown = null;
   let session = 0;
@@ -61,7 +64,10 @@ export function createOrderFlow(options: OrderFlowOptions): OrderFlow {
   };
 
   const finish = (card: Card, result: OrderView) => {
-    if (result.kind === 'failed') attempts.set(card.id, (attempts.get(card.id) ?? 1) + 1);
+    if (result.kind === 'failed') {
+      attempts.set(card.id, (attempts.get(card.id) ?? 1) + 1);
+      amounts.delete(card.id);
+    }
     if (result.kind === 'filled') fills.set(card.id, result.fill);
     show(result);
     closeLater();
@@ -89,14 +95,15 @@ export function createOrderFlow(options: OrderFlowOptions): OrderFlow {
     }, POLL_INTERVAL_MS);
   };
 
-  const submit = (card: Card) => {
+  const submit = (card: Card, quoteUsd: number) => {
     clearTimer();
     const mySession = session;
     const attempt = attempts.get(card.id) ?? 1;
     const clientOrderId = `${card.id}-${attempt}`;
+    amounts.set(card.id, quoteUsd);
     show({ kind: 'submitting', card });
     options.api
-      .placeOrder({ cardId: card.id, attempt, pair: card.pair, quoteUsd: options.quoteUsd })
+      .placeOrder({ cardId: card.id, attempt, pair: card.pair, quoteUsd })
       .then((result) => {
         if (mySession !== session) return;
         if (result.status === 'filled')
@@ -124,11 +131,11 @@ export function createOrderFlow(options: OrderFlowOptions): OrderFlow {
           closeLater();
           return;
         }
-        show({ kind: 'confirm', card, quoteUsd: options.quoteUsd });
+        show({ kind: 'confirm', card, quoteUsd: amounts.get(card.id) ?? options.quoteUsd() });
         timer = options.timers.setTimeout(close, CONFIRM_TIMEOUT_MS);
         return;
       }
-      if (view.kind === 'confirm') submit(view.card);
+      if (view.kind === 'confirm') submit(view.card, view.quoteUsd);
       else if (CLOSABLE.has(view.kind)) close();
     },
     cancel() {

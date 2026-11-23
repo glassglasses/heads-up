@@ -42,6 +42,8 @@ export interface HeadsUp {
   handleGesture(gesture: Gesture): void;
   isListening(): boolean;
   setMode(mode: ListeningMode): void;
+  /** Amount for the next confirm screen; an open confirm keeps the amount it shows. */
+  setOrderUsd(usd: number): void;
   cards: CardController;
 }
 
@@ -69,7 +71,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
   let segmentAt: number | null = null;
   const timers = deps.timers ?? browserTimers;
   let orderView: OrderView | null = null;
-  const orderHint = 'tap: buy $' + String(deps.orderUsd) + ' (testnet)';
+  let orderUsd = deps.orderUsd;
 
   const render = () => {
     if (stopped) return;
@@ -91,7 +93,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
         listening,
         ...whyOf(card.id),
         ...(index === null
-          ? { hint: orderHint }
+          ? { hint: 'tap: buy $' + String(orderUsd) + ' (testnet)' }
           : { position: { index: index + 1, total: history.length } }),
       }),
     );
@@ -157,7 +159,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
 
   const orders = createOrderFlow({
     api: deps.api,
-    quoteUsd: deps.orderUsd,
+    quoteUsd: () => orderUsd,
     timers,
     onView: (view) => {
       if (stopped) return;
@@ -271,6 +273,11 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
       clearWindow();
       render();
       want(next === 'continuous');
+    },
+    setOrderUsd(usd) {
+      if (stopped || usd === orderUsd) return;
+      orderUsd = usd;
+      render();
     },
     async start() {
       render();
