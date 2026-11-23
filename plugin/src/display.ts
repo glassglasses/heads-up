@@ -1,0 +1,75 @@
+import {
+  CreateStartUpPageContainer,
+  StartUpPageCreateResult,
+  TextContainerProperty,
+  TextContainerUpgrade,
+  type EvenAppBridge,
+} from '@evenrealities/even_hub_sdk';
+
+export const SCREEN_WIDTH = 576;
+export const SCREEN_HEIGHT = 288;
+const MAIN_CONTAINER_ID = 1;
+const MAIN_CONTAINER_NAME = 'main';
+const PADDING = 4;
+// The BLE render queue cannot keep up with per-token writes.
+export const RENDER_DEBOUNCE_MS = 120;
+
+export interface Display {
+  show(content: string): void;
+}
+
+export async function createDisplay(bridge: EvenAppBridge, initial: string): Promise<Display> {
+  const main = new TextContainerProperty({
+    xPosition: 0,
+    yPosition: 0,
+    width: SCREEN_WIDTH,
+    height: SCREEN_HEIGHT,
+    borderWidth: 0,
+    paddingLength: PADDING,
+    containerID: MAIN_CONTAINER_ID,
+    containerName: MAIN_CONTAINER_NAME,
+    content: initial,
+    isEventCapture: 1,
+  });
+  const result = await bridge.createStartUpPageContainer(
+    new CreateStartUpPageContainer({ containerTotalNum: 1, textObject: [main] }),
+  );
+  if (result !== StartUpPageCreateResult.success) {
+    throw new Error(`createStartUpPageContainer failed with code ${result}`);
+  }
+
+  let pending = initial;
+  let rendered = initial;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
+  const flush = async () => {
+    timer = null;
+    const content = pending;
+    if (content === rendered) return;
+    const ok = await bridge.textContainerUpgrade(
+      new TextContainerUpgrade({
+        containerID: MAIN_CONTAINER_ID,
+        containerName: MAIN_CONTAINER_NAME,
+        content,
+      }),
+    );
+    if (!ok) throw new Error('textContainerUpgrade rejected');
+    rendered = content;
+  };
+
+  const schedule = () => {
+    timer ??= setTimeout(() => {
+      flush().catch((err: unknown) => {
+        console.error('display write failed', err);
+        schedule();
+      });
+    }, RENDER_DEBOUNCE_MS);
+  };
+
+  return {
+    show(content) {
+      pending = content;
+      schedule();
+    },
+  };
+}
