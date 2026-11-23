@@ -1,0 +1,366 @@
+# Heads Up - Spec
+
+Even G2 plugin: when a crypto asset is mentioned in a conversation, a card appears on the glasses with its price, its change, one line explaining why it moved, and a one-tap testnet order on Binance.
+
+- Repo: https://github.com/glassglasses/heads-up (private for now, **must be public at submission** [H1])
+- Hackathon: "Heads Up: Even Realities Hackathon" (Even Realities, TVM Ventures, Daos Hub), online, 10,000 USD pool plus up to 10 pairs of G2 [H1]
+- Deadline: 2026-11-29 23:59 Dubai time (20:59 UTC+1). Judging Nov 30 - Dec 1. Demo Day Dec 3 at Daos Hub, Dubai, remote possible [H1]
+- Main track: **03 · Exchanges & Stocks**, core integration on **Binance** [H1]
+- Team constraints: solo, simulator only (no physical G2)
+
+Citation keys: [P*] papers, [G*] GitHub projects, [D*] platform and vendor docs, [H*] hackathon. Full list in section 11. Claims marked "abstract-level" were checked against the paper's abstract or project page only, not the full text.
+
+---
+
+## 1. Problem and value proposition
+
+On a call, in a Twitter Space, at a meetup or a dinner, someone says "Solana is ripping" or "did you see Hyperliquid?". Checking means pulling out a phone, opening an exchange app, searching the asset: rude in the moment and slow. Acting on it takes even longer. No existing G2 app reacts to what is **said** (section 2.1).
+
+Heads Up listens, recognizes the asset, and shows a card with zero interaction. One tap turns it into a testnet order:
+
+```
+SOL  Solana                 187.40 USD   +6.2%
+ETF inflow report lifts large caps
+tap: buy $50 (testnet)   swipe: amount
+```
+
+```
+Buy $50 SOL on Binance testnet?
+tap: confirm   double tap: cancel     (8 s)
+```
+
+Who it is for: active crypto traders who spend their day in calls, Spaces and group chats, and want to check and act without breaking the conversation.
+
+What it is not: a real-money trading tool. Testnet only, no user funds held, no financial advice [H1].
+
+## 2. Hackathon fit
+
+### 2.1 Rules that shape the design [H1]
+
+| Rule | Consequence |
+|---|---|
+| Core integration on the track's apps (Binance, OKX, Bybit, Coinbase, Interactive Brokers) | Binance is the core: market data and testnet orders. Other tools allowed on top (STT, LLM, news). |
+| Testnet, paper trading or read-only only. No user funds. No financial advice | Orders go to Binance Spot Testnet only. Disclaimer on the phone screen and in the README. |
+| Respect the privacy of people whose messages you show | Privacy design in section 6.10 (two listening modes, nothing stored). |
+| Never ship API keys in the app. Calls whitelisted and CORS | All keys in the backend Worker (section 6.9). |
+| Google sign-in does not work in the WebView. Use a login page or pairing code | Demo uses a server-side testnet key. Per-user keys through a pairing code are future work. |
+| Build during the hackathon, say what existed before Nov 23 | README "Prior work" section: official template [G1], libraries. |
+| Public repo with setup README, demo video up to 3 min, short description, optional feature requests and `.ehpk` | Deliverables in milestone M6. |
+| One cash prize per project. A second track only if the flow genuinely connects apps from two tracks | Second track (Messaging, via Telegram share) only if the Telegram flow is real. "Best Telegram integration" special prize is open to all tracks. |
+
+### 2.2 Judging criteria and how we score [H1]
+
+| Criterion | Weight | Our answer |
+|---|---|---|
+| Usefulness on G2 | 30% | A real moment (an asset comes up in conversation) where glasses beat the phone. Zero taps to read. |
+| Read and write | 25% | Read: the card arrives by itself. Write: one tap places a testnet order with a smart default amount, ring or temple tap to confirm. |
+| Technical execution | 20% | End-to-end pipeline, tested detector, CI, measured latency. |
+| UX for display and voice | 15% | 3-line card, centered, short, voice-triggered. |
+| Business potential and safety | 10% | Trader audience. Testnet only, confirm step, idempotent orders, no audio or transcript stored. |
+
+### 2.3 Competition (26 builds as of 2026-11-23) [H1]
+
+- **Messaging & News (~14)**: almost all do Telegram triage with AI-drafted replies.
+- **Crypto & DeFi (~8)**: tickers, Polymarket odds, paper trading, Hyperliquid liquidation risk.
+- **Exchanges & Stocks (2)**: two Binance tickers, read-only.
+
+Differentiation: the only build that **listens** (speech-triggered), and the only Exchanges build that both **explains** a move and lets you **act** on it in one tap.
+
+## 3. State of the art
+
+### 3.1 Open source (GitHub)
+
+| Project | License | Takeaway |
+|---|---|---|
+| even-realities/evenhub-templates, `asr/` template [G1] | MIT | Official mic-to-STT scaffold. Starting point for the plugin. Documented pitfall: `CLICK_EVENT` is 0 and protobuf omits zero-value fields. |
+| even-realities/everything-evenhub [G2] | MIT | Official skills (`/sdk-reference`, `/build-and-deploy`). API reference. |
+| FJiangArthur/Even-G2-Intelligence ("Helix G2") [G3] | MIT | Closest concept: listens to conversation, shows ephemeral cards (concept, fact check). Multi-provider STT (OpenAI, Deepgram nova-3, Soniox). Reference for card UX and display handling. No finance. |
+| nickustinov/stt-even-g2 [G4] | none | Smallest true streaming example: `audioPcm` to a Soniox WebSocket. Read only, no license, do not copy. |
+| XXXStars0/STT_G2_Demo [G5] | none | Deepgram streaming plus keyword detection on G2. Prior art for detection. |
+| tntpsu/even-voice-shim [G6] | MIT | Measured 1.0 to 1.4 s end-to-end for non-streaming push-to-talk (PCM, VAD, Worker, Deepgram). Upper bound to beat. |
+| fabioglimb/even-market [G7], gracereel/market-intel-g2 [G8], ARNLTony/even-g2-crypto-ticker [G9] | various | G2 finance apps: watchlists, Cloudflare Worker proxy, Binance WebSocket, Finnhub. None listens to speech, none places orders. |
+| fabioglimb/even-toolkit [G10] | MIT | Utilities including pixel-accurate text layout. Useful for the card. |
+| nickustinov/even-g2-notes [G11], pangoleen/awesome-even-realities-g2 [G12] | - | Community documentation and app index. |
+| StephanAkkerman/stock-recognizer [G13] | MIT | Regex plus GLiNER for tickers in text (Python). Inspiration only, not usable in the WebView. |
+| koa-fin/sep [G14], AI4Finance-Foundation/FinGPT [G15] | none / MIT | Research-grade LLM explanations of stock moves. No ready-made "why is it moving" tool was found. |
+
+Findings:
+- No existing project combines asset detection in speech with a price card and an order. The niche is open.
+- Soniox is the most common STT choice in the G2 community, Deepgram the second [G12].
+- The official template advises keeping display writes to about one every 120 ms because of the BLE queue [G1].
+
+### 3.2 Research
+
+| Reference | Design consequence |
+|---|---|
+| Liu et al., *Visual Captions*, CHI 2023 [P1] | Visuals suggested on the fly during speech: 83% of 89 participants preferred having them. Preferred proactivity depended on the social scenario, hence two listening modes. |
+| Fujimoto, *ChatAR*, arXiv 2025 [P2] | Keywords extracted from conversation, LLM-generated info on an HMD. Closest analogue. Abstract-level. |
+| Chen et al., *LlamaPIE*, ACL Findings 2025 [P3] | A small model decides whether to respond, a larger one generates. We reuse the split: a local detector gates, the LLM runs only afterwards. Abstract-level. |
+| Pu et al., *ProMemAssist*, UIST 2025 [P4] | Interrupt when the cost is lowest. Short cards, one at a time. Abstract-level. |
+| Ofek et al., CHI 2013 [P5] | Visual delivery was the least disruptive to a conversation. Participants preferred one piece of information at a time. Abstract-level. |
+| Rhodes, *Remembrance Agent*, 1997 [P6] | One-line suggestions the user can ignore, never taking over the display. |
+| Rzayev et al., CHI 2018 [P7] | Top-right text raised workload and lowered comprehension (N=24). Card centered or low, static text. Abstract-level. |
+| Jain et al., ASSETS 2018 [P8] | Captions on a HoloLens distracted 4 of 10 participants while walking. Keep the card short and transient. |
+| Plabst et al., VRST 2025 [P9] | Five-day field study of notifications on smart glasses: glanceability valued, privacy, distraction and social acceptability were the main barriers. Supports the on-demand mode and visible listening state. |
+| Szymanski et al., ACL 2023 [P10] | ASR mangles entity names in spontaneous speech. Requires fuzzy matching and vocabulary biasing on the STT side. |
+| Ding et al., *JEL*, IAAI 2021 [P11] | Financial entity linking needs character-level matching plus context, not a plain dictionary. Abstract-level. |
+| Kang and Liu, arXiv 2023 [P12] | LLMs hallucinate on finance and historical prices. Price always comes from an API, never the LLM. Abstract-level. |
+| Ploutos, arXiv 2024 [P13] | Protocol for checking faithfulness of an explanation to its sources. The LLM cites the headline it used, otherwise "no clear catalyst". Abstract-level. |
+
+Gap: no study found gives a verified acceptable latency for a glasses card during conversation. We set an internal target (section 7.8), which is a choice, not an evidence-based threshold.
+
+## 4. Scope
+
+### 4.1 MVP (must be in the video)
+
+1. Two listening modes (section 6.10): continuous, and on demand (long press, 10 s window).
+2. Streaming transcription (glasses mic in the plugin, Mac mic in the simulator).
+3. Detection of about 100 crypto assets listed on Binance, names and spoken aliases.
+4. Card: symbol, name, price and 24h change from Binance.
+5. "Why" line generated from recent headlines, with a "no clear catalyst" fallback.
+6. **Write**: one tap opens a confirm screen "Buy $50 X on Binance testnet?", tap confirms, double tap or 8 s timeout cancels. Result shown on the glasses (filled, price, testnet balance).
+7. Session history: swipe through cards seen.
+8. Phone screen: listening state, live transcript, mode, default order amount, testnet balance, disclaimer.
+
+### 4.2 If time allows
+
+- Card shows the testnet position and PnL on the heard asset.
+- Swipe on the confirm screen to change the amount ($25 / $50 / $100).
+- Sell side ("Sell all SOL on testnet?").
+- Telegram share (double tap on the card posts it to a group via a bot). Would justify a second track and the Telegram prize only if the flow is genuinely useful.
+- US stocks as a bonus through Finnhub (not a track app, so never the core) [H1].
+- End-of-session summary: assets mentioned and orders placed.
+
+### 4.3 Out of scope
+
+Real-money orders, holding user funds, wallets, background alerts (impossible: foreground-only [D1][H1]), non-English detection, speaker identification, per-user exchange login.
+
+## 5. Platform constraints (Even Hub SDK) [D1][D2][D3][H1]
+
+- The plugin is a web app in a WebView inside the Even Realities App. The glasses only display. One app on screen at a time. When the user switches away, the app cannot show anything; the WebView is suspended and WebSockets drop.
+- Display 576x288 per eye, green, 16 levels. Text, list and image containers (8 + 4 max per page). No fonts, alignment or background. About 400 to 500 characters full screen.
+- `textContainerUpgrade` updates without flicker (2,000 characters max). Lists require `rebuildPageContainer`.
+- Mic: `bridge.audioControl(true, AudioInputSource.Glasses)`, then `event.audioEvent.audioPcm`, PCM s16le 16 kHz mono. Requires `createStartUpPageContainer` first and the `g2-microphone` permission.
+- No native STT. Network restricted to a whitelist in `app.json`, CORS required server-side, WebSocket allowed.
+- No API keys in the `.ehpk` package. Google sign-in does not work in the WebView.
+- The simulator emulates neither BLE, lifecycle nor permissions. It accepts an audio input device (`--aid`) and exposes an automation API (`--automation-port`) for screenshots and input [D3].
+
+## 6. Product design
+
+### 6.1 Card
+
+- 3 lines, vertically centered, never in a corner [P7]. Hidden after 10 s. One card at a time [P5]. 60 s cooldown per asset. Later cards wait in a queue of 3 max.
+- Line 1: symbol, name, price, 24h change. Line 2: "why" (60 characters max). Line 3: action hint.
+
+### 6.2 Order flow (write)
+
+1. Tap on a card opens the confirm screen with the default amount (setting, default $50).
+2. Tap confirms. Double tap cancels. No input for 8 s cancels.
+3. The Worker places a MARKET order on Binance Spot Testnet with `quoteOrderQty` and a client order ID derived from the card, so a repeated tap cannot create two orders.
+4. The glasses show "Filled 0.267 SOL at 187.31 (testnet)" or the error in plain words.
+- The confirm screen always says "testnet". No order is ever placed without an explicit confirm tap.
+
+### 6.3 Gestures
+
+| Context | Tap | Double tap | Swipe | Long press |
+|---|---|---|---|---|
+| Idle | - | - | history | listen 10 s (on-demand mode) |
+| Card | open order confirm | dismiss | history | listen 10 s |
+| Confirm | confirm | cancel | change amount (stretch) | cancel |
+
+## 7. Architecture and technical choices
+
+### 7.1 Overview
+
+```
+ G2 glasses (simulator)           Phone: plugin WebView                     Backend (Cloudflare Worker)
+ ----------------------           ------------------------------            ---------------------------
+ mic 16 kHz  ---- PCM ---->       AudioPipe -----> STT client (WS) -------> Deepgram (direct, short-lived token)
+                                       |                 |                       ^
+                                       |           interim/final transcript      | /stt-token
+                                       |                 v                       |
+                                       |           Detector (local) ------------+
+                                       |                 | asset + confidence
+                                       |                 v
+                                       |           CardController ----------> /quote/:sym  -> Binance market data
+                                       |                 |                    /why/:sym    -> news + Claude Haiku
+                                       |                 |                    /order       -> Binance Spot Testnet
+ display  <--- textContainerUpgrade (120 ms debounce) ---+                    /account     -> Binance Spot Testnet
+ gestures ---- events ----------> InputRouter                                 KV cache (price 15 s, why 10 min)
+```
+
+### 7.2 Plugin
+
+- **Base**: official `evenhub-templates/asr` template (MIT) [G1], Vite + TypeScript, no UI framework. The phone screen is minimal, a framework adds nothing.
+- **SDK**: `@evenrealities/even_hub_sdk` pinned to the latest version (0.0.16 seen in a competing build [H1], to confirm). `min_sdk_version` 0.0.14 for long press and the contextual menu [D2].
+- **Modules**: `audio` (capture and send), `stt` (interface plus Deepgram implementation), `detector` (pure, tested), `cards` (state, queue, cooldown), `order` (confirm state machine), `render` (576x288 layout, debounce), `input` (gestures), `api` (backend client).
+
+### 7.3 Speech-to-text
+
+**Choice: Deepgram Nova-3 streaming over WebSocket, behind an `SttProvider` interface that allows switching to Soniox.**
+
+- **Keyterm prompting** (Nova-3 only): up to 100 terms per request [D4]. We inject hard asset names ("Hyperliquid", "Solana", "Chainlink"). This directly addresses ASR mangling entity names [P10].
+- **Latency**: lowest median of the three (247 ms vs 260 ms for Soniox and 282 ms for AssemblyAI) in the Pipecat benchmark [D5]. Differences are small and Soniox had the lower error rate in the same benchmark, hence the interface to compare on our own audio.
+- **Key**: the plugin never holds the key. The Worker issues a temporary token (`/stt-token`) and the plugin opens the WebSocket directly to Deepgram, with no audio relay through the backend. **To verify**: Deepgram's temporary token mechanism and whether a browser WebSocket can pass it (subprotocol). Fallback: WebSocket relay through the Worker.
+- The SDK's PCM is already in the expected format (linear16, 16 kHz, mono), no conversion.
+
+### 7.4 Asset detection
+
+The core of the project. Runs locally in the plugin, no network, under 5 ms per fragment.
+
+1. **Lexicon**: bundled JSON, generated by script from Binance `exchangeInfo` (USDT spot pairs, top by volume) joined with the CoinGecko coin list for full names, then hand-enriched with spoken aliases ("bitcoin", "BTC", "bee tee see", "eth", "ether", "ethereum", "hype", "hyperliquid").
+2. **Two alias classes** (context gating follows [P11]):
+   - *safe*: unambiguous names (Bitcoin, Ethereum, Solana, Hyperliquid). One occurrence triggers a card.
+   - *risky*: common words (SOL, ONE, LINK, near, dot, uni, gas, ape, op). They trigger only if a finance context word appears within a 12-word window (coin, token, price, buy, sell, pump, dump, long, short, up, down, chart).
+3. **Normalization**: lowercase, punctuation removed, spelled-out letters merged ("b t c" becomes "btc").
+4. **Matching**: trie over 1 to 3-word n-grams, plus edit distance 1 on safe aliases longer than 6 letters only, to absorb ASR errors [P10].
+5. **Stability**: detection on interim results starts prefetching. The card shows on the first final result, or after two agreeing interim results.
+6. **No LLM in the detection loop for the MVP**, following the gate-then-generate split in [P3]. LLM disambiguation of risky aliases is an option if the measured false-positive rate is too high.
+
+Measurement: an annotated transcript set (`fixtures/`) with trap sentences ("one more thing", "link me the doc", "near the station", "gas prices are up"). Target: 95% precision or better on that set.
+
+### 7.5 Binance integration (core)
+
+| Need | Endpoint | Notes |
+|---|---|---|
+| Price and 24h change | Mainnet public market data `GET /api/v3/ticker/24hr` | No key. Real prices on the card. |
+| Lexicon source | Mainnet `GET /api/v3/exchangeInfo` | Build-time script. |
+| Order | Spot Testnet `POST /api/v3/order` (MARKET, `quoteOrderQty`, `newClientOrderId`) | HMAC-SHA256 signed in the Worker with WebCrypto. |
+| Balance and position | Spot Testnet `GET /api/v3/account` | Signed. |
+
+- Testnet prices can differ from mainnet. The fill screen shows the testnet fill price, labelled "testnet".
+- **To verify in M0**: Spot Testnet base URL and key creation flow, MARKET orders with `quoteOrderQty` on testnet, and whether the testnet resets balances periodically.
+- Per-user keys: out of scope. A pairing code flow (as suggested in [H1]) is listed as future work.
+
+### 7.6 "Why" explanation
+
+- **News**: Finnhub `/news?category=crypto` filtered by asset name (extra tool, allowed on top of the track apps [H1]). CryptoPanic as an alternative. **To validate in M4** (free tier coverage not confirmed [D6]).
+- **Model**: Claude Haiku 5.5 (`claude-haiku-5-5`), called from the Worker. Fast and cheap for one sentence.
+- **Inputs**: symbol, change, and 5 to 10 dated headlines from the last 48 h. The price is never asked of the model [P12].
+- **Structured output**: `{ "reason": string (max 60 characters), "headline_index": number | null }`. If `headline_index` is null or invalid, the card shows "no clear catalyst". Faithfulness guard inspired by [P13].
+- Change below 1.5%: no LLM call, the line shows "flat".
+- Prefetch starts on detection in an interim result.
+
+### 7.7 Display
+
+- One page: a full-screen text container that captures events (`isEventCapture: 1`) and holds the card or confirm screen. Updates only through `textContainerUpgrade`, batched every 120 ms [G1].
+
+### 7.8 Performance targets
+
+Internal targets (see the gap in 3.2), measured at each milestone and recorded in the README:
+- End of spoken word to price card: **under 1.5 s** in the simulator. Reference point: 1.0 to 1.4 s for non-streaming push-to-talk in [G6].
+- "Why" line, first call, no cache: **under 3 s**.
+- Confirm tap to fill shown: **under 2 s**.
+- False positives: fewer than one per 10 minutes of non-crypto conversation.
+
+### 7.9 Backend
+
+- **Cloudflare Worker + Hono + KV.** Free, no server to run, simple CORS, already the choice of several G2 apps [G7]. Secrets via `wrangler secret`.
+- Routes: `GET /stt-token`, `GET /quote/:symbol`, `GET /why/:symbol`, `POST /order`, `GET /account`.
+- Protection: shared app key header, per-IP rate limiting, and a cap on order size and orders per minute on `/order`.
+
+### 7.10 Privacy (section 2.1 rule, [P9])
+
+- **Two listening modes**: continuous (default for the demo) and on demand (long press opens a 10 s window). Chosen on the phone and shown on the glasses.
+- **Visible state**: a listening marker on the glasses and the phone whenever audio is sent.
+- **Nothing stored**: audio streams straight to the STT provider and is never written. Transcripts live in memory only for the detection window and are never sent to our backend. Only detected asset symbols reach the Worker.
+- **STT provider retention**: check Deepgram's data retention options and document them in the README (to verify).
+
+### 7.11 Tooling and quality
+
+- pnpm monorepo: `plugin/`, `worker/`, `packages/detector/` (pure, no SDK dependency, testable alone).
+- TypeScript strict, ESLint, Prettier, Vitest.
+- GitHub Actions CI on each PR: lint, typecheck, tests, plugin build, `evenhub pack --check`.
+- End-to-end test: simulator with `--automation-port`, reference audio injected, `/api/screenshot/glasses` captures compared [D3].
+- Demo: a recorded conversation played into a virtual audio input (BlackHole) selected with `--aid`, for a reproducible video.
+
+### 7.12 Working conventions
+
+- One issue per task, one `feature/*` or `fix/*` branch per issue, one PR that closes the issue (`Closes #n`), green CI before merge, squash merge into `main`.
+- Conventional commits. Root `CLAUDE.md`: build, run, test, pitfalls.
+- Repo license: MIT, compatible with the official template.
+- Everything written in English.
+
+## 8. Risks
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| BLE plus STT latency too high | Loses the wow effect | Measure from M1. Prefetch on interim results. Compare Soniox through the interface. |
+| False positives (one, link, near, gas) | Annoying, hurts credibility | Context-gated risky aliases, trap test set. |
+| Accidental or duplicate order | Safety score, trust | Explicit confirm screen, timeout cancel, idempotent client order ID, size cap, testnet only. |
+| Judges see always-on listening as a privacy problem | Business and safety score | On-demand mode, visible state, nothing stored, documented in README and video. |
+| Binance testnet differs from docs or is down | Write flow broken in the demo | Verify in M0. Fallback: local paper ledger at mainnet prices, clearly labelled. |
+| Temporary STT token not usable from the WebView | Exposed key or no STT | WebSocket relay through the Worker. |
+| Hallucinated explanation [P12] | Wrong information | Structured output with headline index, "no clear catalyst" fallback, price never from the LLM. |
+| Real G2 behavior untested (simulator only) | Bugs invisible until judging | Strictly respect documented limits, state it in the README. |
+| Tight schedule (6 days, solo) | Incomplete MVP | Milestone order: each milestone produces a filmable demo. |
+
+## 9. Roadmap
+
+Each milestone yields a demoable version. Each line becomes one or more issues.
+
+- **M0 - Foundation**: monorepo, ASR template integrated, CI, `CLAUDE.md`, README (with prior-work section), `app.json` with permissions and whitelist, empty Worker deployed, Binance testnet key created and checked.
+- **M1 - Listen**: mic capture, Deepgram `SttProvider`, temporary token (or relay), live transcript on phone and glasses, two listening modes. Latency measurement.
+- **M2 - Recognize**: lexicon generation script, `detector` package with safe and risky aliases, fixtures and tests, wired to the STT stream.
+- **M3 - Price card**: `/quote` route with cache, `CardController` (queue, cooldown, hide), 576x288 rendering, history.
+- **M4 - Act**: `/order` and `/account` routes (signed, capped, idempotent), confirm state machine, fill screen.
+- **M5 - Why**: news source, `/why` route with Claude Haiku and structured output, prefetch, guards.
+- **M6 - Delivery**: end-to-end test in the simulator, measurements in the README, `.ehpk` package, demo script and video (3 min max), DoraHacks description, feature requests, repo made public, submission.
+
+Stretch after M6, in order: position and PnL on the card, amount selection, Telegram share, stocks via Finnhub.
+
+## 10. Open questions
+
+1. Deepgram or Soniox: decide after measurement in M1? Proposal: Deepgram by default.
+2. Accounts and keys: Deepgram, Anthropic, Cloudflare, Binance testnet, Finnhub. Who creates them and where are they stored?
+3. App display name (20 characters max in `app.json`): "Heads Up"?
+4. Demo Day in Dubai on Dec 3: on site or remote, if we are a finalist?
+
+## 11. References
+
+### Papers
+
+- [P1] X. Liu et al. "Visual Captions: Augmenting Verbal Communication with On-the-fly Visuals." CHI 2023. https://doi.org/10.1145/3544548.3581566, https://research.google/pubs/visual-captions-augmenting-verbal-communication-with-on-the-fly-visuals/
+- [P2] Y. Fujimoto. "ChatAR: Conversation Support using Large Language Model and Augmented Reality." arXiv:2506.16008, 2025. https://arxiv.org/abs/2506.16008
+- [P3] T. Chen et al. "LlamaPIE: Proactive In-Ear Conversation Assistants." Findings of ACL 2025. https://arxiv.org/abs/2505.04066
+- [P4] K. Pu et al. "ProMemAssist: Exploring Timely Proactive Assistance Through Working Memory Modeling in Multi-Modal Wearable Devices." UIST 2025. https://arxiv.org/abs/2507.21378
+- [P5] E. Ofek, S. T. Iqbal, K. Strauss. "Reducing Disruption from Subtle Information Delivery during a Conversation: Mode and Bandwidth Investigation." CHI 2013. https://www.microsoft.com/en-us/research/?p=164431
+- [P6] B. Rhodes. "The Wearable Remembrance Agent: A System for Augmented Memory." Personal Technologies, 1997. https://doi.org/10.1007/BF01682024, https://www.bradleyrhodes.com/Papers/wear-ra.html
+- [P7] R. Rzayev et al. "Reading on Smart Glasses: The Effect of Text Position, Presentation Type and Walking." CHI 2018. https://doi.org/10.1145/3173574.3173619
+- [P8] D. Jain et al. "Towards Accessible Conversations in a Mobile Context for People who are Deaf or Hard of Hearing." ASSETS 2018. https://soundability.eecs.umich.edu/img/portfolio/Jain_DHHMobileContexts_ASSETS18.pdf
+- [P9] L. Plabst et al. "Five-day research-in-the-wild observation of notifications on smartglasses: a double edged sword." VRST 2025. https://mountainscholar.org/items/b722230e-c472-447c-bb4c-aaef0b03b595/full
+- [P10] P. Szymanski et al. "Why Aren't We NER Yet? Artifacts of ASR Errors in Named Entity Recognition in Spontaneous Speech Transcripts." ACL 2023. https://aclanthology.org/2023.acl-long.98/
+- [P11] W. Ding et al. "JEL: Applying End-to-End Neural Entity Linking in JPMorgan Chase." IAAI 2021. https://arxiv.org/abs/2411.02695
+- [P12] H. Kang, X.-Y. Liu. "Deficiency of Large Language Models in Finance: An Empirical Examination of Hallucination." arXiv:2311.15548, 2023. https://arxiv.org/abs/2311.15548
+- [P13] "Ploutos: Towards interpretable stock movement prediction with financial large language model." arXiv:2403.00782, 2024 (authors not verified). https://arxiv.org/abs/2403.00782
+
+### GitHub projects (license and activity checked on 2026-11-23)
+
+- [G1] https://github.com/even-realities/evenhub-templates
+- [G2] https://github.com/even-realities/everything-evenhub
+- [G3] https://github.com/FJiangArthur/Even-G2-Intelligence
+- [G4] https://github.com/nickustinov/stt-even-g2
+- [G5] https://github.com/XXXStars0/STT_G2_Demo
+- [G6] https://github.com/tntpsu/even-voice-shim
+- [G7] https://github.com/fabioglimb/even-market
+- [G8] https://github.com/gracereel/market-intel-g2
+- [G9] https://github.com/ARNLTony/even-g2-crypto-ticker
+- [G10] https://github.com/fabioglimb/even-toolkit
+- [G11] https://github.com/nickustinov/even-g2-notes
+- [G12] https://github.com/pangoleen/awesome-even-realities-g2
+- [G13] https://github.com/StephanAkkerman/stock-recognizer
+- [G14] https://github.com/koa-fin/sep
+- [G15] https://github.com/AI4Finance-Foundation/FinGPT
+
+### Platform and vendor docs
+
+- [D1] Even Hub docs, overview and FAQ. https://hub.evenrealities.com/docs/get-started/overview, https://hub.evenrealities.com/docs/reference/faq
+- [D2] Even Hub docs, display and device APIs. https://hub.evenrealities.com/docs/build/display, https://hub.evenrealities.com/docs/build/device-apis
+- [D3] Even Hub docs, simulator. https://hub.evenrealities.com/docs/test/simulator
+- [D4] Deepgram streaming API reference (keyterm prompting). https://developers.deepgram.com/reference/streaming
+- [D5] "Pipecat benchmarked 23 real-time STT models for voice agents: there isn't one winner." HackerNoon. https://hackernoon.com/pipecat-benchmarked-23-real-time-stt-models-for-voice-agents-there-isnt-one-winner
+- [D6] Finnhub pricing. https://finnhub.io/pricing
+
+### Hackathon
+
+- [H1] DoraHacks, "Heads Up: Even Realities Hackathon": overview, tracks, prizes, schedule, Build for G2, submission and rules, judging, builds list. https://dorahacks.io/hackathon/even-realities
