@@ -622,8 +622,15 @@ describe('createHeadsUp latency wiring', () => {
         shown: (id, segmentAt) =>
           calls.push(`shown ${id} ${segmentAt === null ? 'queued' : 'live'}`),
         reached: (stage, id) => calls.push(`${stage} ${id}`),
+        measured: (stage, ms) => calls.push(`${stage} ${ms}`),
         abandon: (id) => calls.push(`abandon ${id}`),
-        summary: () => ({ segmentToCard: null, cardToPrice: null, cardToWhy: null }),
+        summary: () => ({
+          audioToInterim: null,
+          audioToFinal: null,
+          segmentToCard: null,
+          cardToPrice: null,
+          cardToWhy: null,
+        }),
       },
     });
     return { app, stt, calls };
@@ -648,6 +655,47 @@ describe('createHeadsUp latency wiring', () => {
       'shown c1 live',
       'shown c2 queued',
     ]);
+  });
+
+  it('measures speech-to-text delay from the audio end of each segment', async () => {
+    let handlers: SttHandlers | null = null;
+    const calls: string[] = [];
+    const app = createHeadsUp({
+      display: { show: () => {} },
+      stt: {
+        start: (h) => {
+          handlers = h;
+          return Promise.resolve();
+        },
+        sendPcm: () => {},
+        stop: () => {},
+      },
+      matcher: createMatcher(assets),
+      api: { ...noOrders, getQuote: () => new Promise(() => {}) },
+      orderUsd: 50,
+      setMic: () => Promise.resolve(true),
+      timers: noTimers,
+      latency: {
+        now: () => 1_000,
+        shown: () => {},
+        reached: () => {},
+        measured: (stage, ms) => calls.push(`${stage} ${ms}`),
+        abandon: () => {},
+        summary: () => ({
+          audioToInterim: null,
+          audioToFinal: null,
+          segmentToCard: null,
+          cardToPrice: null,
+          cardToWhy: null,
+        }),
+      },
+    });
+    await app.start();
+    const h = handlers as SttHandlers | null;
+    h?.onSegment({ text: 'so', isFinal: false, audioEndAt: 700 });
+    h?.onSegment({ text: 'so what', isFinal: true, audioEndAt: 400 });
+    h?.onSegment({ text: 'typed', isFinal: true });
+    expect(calls).toEqual(['audioToInterim 300', 'audioToFinal 600']);
   });
 
   it('releases a card whose price failed', async () => {

@@ -210,6 +210,35 @@ describe('createDeepgramStt', () => {
     ]);
   });
 
+  it('dates a segment by when its last audio was sent', async () => {
+    const stt = await startOpen();
+    const tenthOfSecond = new Uint8Array(3_200);
+    for (let i = 0; i < 5; i++) {
+      timers.clock = 1_000 + i * 100;
+      stt.sendPcm(tenthOfSecond);
+    }
+    sockets[0]?.receive({ ...results('solana', true), start: 0.1, duration: 0.2 });
+    expect(segments[0]?.audioEndAt).toBe(1_200);
+  });
+
+  it('restarts the audio clock on a new stream', async () => {
+    const stt = await startOpen();
+    timers.clock = 1_000;
+    stt.sendPcm(new Uint8Array(32_000));
+    sockets[0]?.serverClose(1011);
+    await reconnectAndOpen(1);
+    timers.clock = 20_000;
+    stt.sendPcm(new Uint8Array(3_200));
+    sockets[1]?.receive({ ...results('solana', true), start: 0, duration: 0.1 });
+    expect(segments[0]?.audioEndAt).toBe(20_000);
+  });
+
+  it('leaves a segment undated when its audio is unknown', async () => {
+    await startOpen();
+    sockets[0]?.receive({ ...results('solana', true), start: 4, duration: 1 });
+    expect(segments[0]).toEqual({ text: 'solana', isFinal: true });
+  });
+
   it('ignores invalid JSON and non-results messages', async () => {
     await startOpen();
     sockets[0]?.onmessage?.({ data: '{not json' } as MessageEvent);

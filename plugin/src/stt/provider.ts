@@ -1,6 +1,8 @@
 export interface TranscriptSegment {
   text: string;
   isFinal: boolean;
+  /** When the last audio covered by this segment was sent, on the provider's clock. */
+  audioEndAt?: number;
 }
 
 export interface SttHandlers {
