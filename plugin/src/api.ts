@@ -1,4 +1,4 @@
-import type { QuoteView } from './cards/format.ts';
+import type { Holding, QuoteView } from './cards/format.ts';
 
 export interface OrderFill {
   pair: string;
@@ -38,6 +38,8 @@ export interface Api {
   getWhy(request: WhyRequest): Promise<WhyResult>;
   placeOrder(request: OrderRequest): Promise<OrderResult>;
   pollOrder(clientOrderId: string, pair: string): Promise<OrderResult>;
+  /** The testnet position on a pair, or null when nothing is held. */
+  getPosition(pair: string): Promise<Holding | null>;
 }
 
 const ORDER_STATUSES = new Set([200, 202, 409]);
@@ -168,6 +170,20 @@ export function createApi(options: ApiOptions): Api {
         if (refusal) throw new Error(refusal, { cause: err });
         return { status: 'pending' };
       }
+    },
+    async getPosition(pair) {
+      const body = await request('/position/' + encodeURIComponent(pair));
+      if (body.qty === 0) return null;
+      const { qty, avgPrice } = body;
+      if (
+        typeof qty !== 'number' ||
+        !(qty > 0) ||
+        typeof avgPrice !== 'number' ||
+        !(avgPrice > 0)
+      ) {
+        throw new Error('/position/' + pair + ' returned an invalid position');
+      }
+      return { qty, avgPrice };
     },
     async pollOrder(clientOrderId, pair) {
       const path = `/order/${encodeURIComponent(clientOrderId)}?pair=${encodeURIComponent(pair)}`;

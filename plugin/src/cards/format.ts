@@ -5,6 +5,11 @@ export interface QuoteView {
   changePercent: number;
 }
 
+export interface Holding {
+  qty: number;
+  avgPrice: number;
+}
+
 export type QuoteState =
   { status: 'loading' } | { status: 'ready'; quote: QuoteView } | { status: 'error' };
 
@@ -12,6 +17,7 @@ export interface CardView {
   asset: CardAsset;
   quote: QuoteState;
   why?: string;
+  holding?: Holding;
   hint?: string;
   /** 1-based position in the history, when browsing it. */
   position?: { index: number; total: number };
@@ -29,6 +35,8 @@ const PRICE_SIGNIFICANT_BELOW_ONE = 4;
 const PRICE_MAX_DECIMALS = 8;
 const LARGE_PRICE = 10_000;
 const CHANGE_DECIMALS = 2;
+const QTY_DECIMALS = 6;
+const USD_DECIMALS = 2;
 const ELLIPSIS = '...';
 
 export function formatPrice(price: number): string | null {
@@ -50,6 +58,21 @@ export function formatChange(changePercent: number): string | null {
   const rounded = Number(changePercent.toFixed(CHANGE_DECIMALS));
   if (rounded === 0) return `${(0).toFixed(CHANGE_DECIMALS)}%`;
   return `${rounded > 0 ? '+' : ''}${rounded.toFixed(CHANGE_DECIMALS)}%`;
+}
+
+export function formatQty(qty: number): string {
+  return Number(qty.toFixed(QTY_DECIMALS)).toString();
+}
+
+function holdingLine(view: CardView): string | null {
+  if (!view.holding || view.quote.status !== 'ready') return null;
+  const { qty, avgPrice } = view.holding;
+  const pnl = Number((qty * (view.quote.quote.price - avgPrice)).toFixed(USD_DECIMALS));
+  const sign = pnl > 0 ? '+' : pnl < 0 ? '-' : '';
+  const amount = Math.abs(pnl).toFixed(USD_DECIMALS);
+  return truncate(
+    'held ' + formatQty(qty) + ' ' + view.asset.symbol + '   PnL ' + sign + amount + ' USD',
+  );
 }
 
 function singleLine(text: string): string {
@@ -102,8 +125,15 @@ function quoteLine(quote: QuoteState): string {
 export function formatCard(view: CardView): string {
   const title = truncate(`${view.asset.symbol.padEnd(SYMBOL_COLUMN)}${view.asset.name}`);
   const position = view.position ? `${view.position.index}/${view.position.total}  ` : '';
-  const body = [title, quoteLine(view.quote), ...wrap(view.why ?? '', WHY_MAX_LINES)];
-  if (view.hint) body.push('', truncate(view.hint));
+  const holding = holdingLine(view);
+  const body = [
+    title,
+    quoteLine(view.quote),
+    ...(holding === null ? [] : [holding]),
+    ...wrap(view.why ?? '', WHY_MAX_LINES),
+  ];
+  // The holding line takes the spacer's place so the card keeps the same height.
+  if (view.hint) body.push(...(holding === null ? [''] : []), truncate(view.hint));
   return screen(view.listening, position, body);
 }
 

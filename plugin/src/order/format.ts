@@ -1,16 +1,11 @@
-import { LINE_CHARS, formatPrice, truncate } from '../cards/format.ts';
+import { LINE_CHARS, formatPrice, formatQty, truncate } from '../cards/format.ts';
 import type { OrderView } from './flow.ts';
 
-const QTY_DECIMALS = 6;
 const HEADER = '[order]';
 const TOP_PADDING_LINES = 2;
 
 function baseAsset(pair: string): string {
   return pair.replace(/USDT$/, '');
-}
-
-function formatQty(qty: number): string {
-  return Number(qty.toFixed(QTY_DECIMALS)).toString();
 }
 
 function body(view: OrderView): string[] {
