@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createApp } from './app';
 import type { Env } from './env';
 import { constantTimeEqual } from './middleware/app-key';
+import { PRUNE_THRESHOLD } from './middleware/rate-limit';
 
 const env: Env = { APP_KEY: 'secret', RATE_LIMIT_PER_MINUTE: '2' };
 
@@ -60,6 +61,41 @@ describe('rate limit', () => {
     expect(limited.headers.get('retry-after')).toBe('60');
     t = 60_000;
     expect((await req()).status).toBe(200);
+  });
+});
+
+describe('rate limit isolation', () => {
+  it('counts each IP separately', async () => {
+    const app = probeApp(() => 0);
+    const from = (ip: string) =>
+      app.request('/probe', { headers: { 'x-app-key': 'secret', 'cf-connecting-ip': ip } }, env);
+    await from('1.1.1.1');
+    await from('1.1.1.1');
+    expect((await from('1.1.1.1')).status).toBe(429);
+    expect((await from('2.2.2.2')).status).toBe(200);
+  });
+
+  it('falls back to the default limit for a missing or invalid setting', async () => {
+    const app = probeApp(() => 0);
+    const res = await app.request(
+      '/probe',
+      { headers: { 'x-app-key': 'secret' } },
+      { APP_KEY: 'secret', RATE_LIMIT_PER_MINUTE: '0' },
+    );
+    expect(res.status).toBe(200);
+  });
+
+  it('forgets expired windows once the table is large', async () => {
+    let t = 0;
+    const app = probeApp(() => t);
+    const from = (ip: string) =>
+      app.request('/probe', { headers: { 'x-app-key': 'secret', 'cf-connecting-ip': ip } }, env);
+    await from('9.9.9.9');
+    await from('9.9.9.9');
+    expect((await from('9.9.9.9')).status).toBe(429);
+    for (let i = 0; i < PRUNE_THRESHOLD; i++) await from(`10.0.${Math.floor(i / 250)}.${i % 250}`);
+    t = 60_000;
+    expect((await from('9.9.9.9')).status).toBe(200);
   });
 });
 
