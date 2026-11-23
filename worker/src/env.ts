@@ -3,6 +3,8 @@ export interface Env {
   APP_KEY: string;
   RATE_LIMIT_PER_MINUTE?: string;
   DEEPGRAM_API_KEY?: string;
+  BINANCE_TESTNET_API_KEY?: string;
+  BINANCE_TESTNET_SECRET?: string;
 }
 
 export interface AppEnv {

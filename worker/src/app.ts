@@ -3,6 +3,7 @@ import { cors } from 'hono/cors';
 import type { AppEnv } from './env';
 import { APP_KEY_HEADER, requireAppKey } from './middleware/app-key';
 import { rateLimit } from './middleware/rate-limit';
+import { orderRoutes } from './routes/order';
 import { quoteRoute } from './routes/quote';
 import { sttTokenRoute } from './routes/stt-token';
 
@@ -34,6 +35,7 @@ export function createApp(options: AppOptions = {}) {
   const upstream = options.fetch ?? ((input, init) => fetch(input, init));
   api.route('/', sttTokenRoute(upstream));
   api.route('/', quoteRoute(upstream, options.now ?? Date.now));
+  api.route('/', orderRoutes({ fetch: upstream, now: options.now ?? Date.now }));
   app.route('/', api);
 
   app.notFound((c) => c.json({ error: 'not_found' }, 404));
