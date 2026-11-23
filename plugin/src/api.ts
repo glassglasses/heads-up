@@ -22,7 +22,9 @@ export function createApi(options: ApiOptions): Api {
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     if (!res.ok) throw new Error(`${path} answered ${res.status}`);
-    return (await res.json()) as Record<string, unknown>;
+    const body: unknown = await res.json();
+    if (typeof body !== 'object' || body === null) throw new Error(`${path} returned no object`);
+    return body as Record<string, unknown>;
   };
 
   return {
@@ -33,7 +35,12 @@ export function createApi(options: ApiOptions): Api {
     },
     async getQuote(pair) {
       const body = await getJson(`/quote/${encodeURIComponent(pair)}`);
-      if (typeof body.price !== 'number' || typeof body.changePercent !== 'number') {
+      if (
+        typeof body.price !== 'number' ||
+        !(body.price > 0) ||
+        typeof body.changePercent !== 'number' ||
+        !Number.isFinite(body.changePercent)
+      ) {
         throw new Error(`/quote/${pair} returned an invalid quote`);
       }
       return { price: body.price, changePercent: body.changePercent };

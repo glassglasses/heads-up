@@ -26,6 +26,7 @@ const STYLES = `
     min-height: 96px; white-space: pre-wrap; word-break: break-word; }
   .interim { color: #919191; }
   form { display: flex; gap: 8px; }
+  form[hidden] { display: none; }
   input { flex: 1; font: inherit; padding: 8px 12px; border-radius: 8px; border: 1px solid #3e3e3e;
     background: #2e2e2e; color: #e5e5e5; }
   button { font: inherit; padding: 8px 16px; border-radius: 8px; border: 0; background: #3cfa44;

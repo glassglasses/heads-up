@@ -14,6 +14,7 @@ const MAIN_CONTAINER_NAME = 'main';
 const PADDING = 4;
 // The BLE render queue cannot keep up with per-token writes.
 export const RENDER_DEBOUNCE_MS = 120;
+const MAX_WRITE_RETRIES = 3;
 
 export interface Display {
   show(content: string): void;
@@ -61,18 +62,24 @@ export async function createDisplay(bridge: EvenAppBridge, initial: string): Pro
     rendered = content;
   };
 
+  let failures = 0;
   const schedule = () => {
     timer ??= setTimeout(() => {
-      flush().catch((err: unknown) => {
-        console.error('display write failed', err);
-        schedule();
-      });
+      flush()
+        .then(() => {
+          failures = 0;
+        })
+        .catch((err: unknown) => {
+          console.error('display write failed', err);
+          if (++failures <= MAX_WRITE_RETRIES) schedule();
+        });
     }, RENDER_DEBOUNCE_MS);
   };
 
   return {
     show(content) {
       pending = content;
+      failures = 0;
       schedule();
     },
   };

@@ -14,6 +14,7 @@ import { createScriptedStt } from './stt/scripted.ts';
 
 const EXIT_WITH_CONFIRMATION = 1;
 const TRANSCRIPT_KEEP_CHARS = 2_000;
+const ERROR_CHARS = 120;
 
 const config = readConfig(import.meta.env);
 const root = document.querySelector<HTMLElement>('#app');
@@ -21,20 +22,18 @@ if (!root) throw new Error('#app not found');
 const phone = mountPhoneScreen(root, { scripted: config.sttMode === 'scripted' });
 
 async function main() {
+  if (!config.apiBaseUrl || !config.appKey) {
+    throw new Error('VITE_API_BASE_URL and VITE_APP_KEY must be set at build time');
+  }
   const bridge = await waitForEvenAppBridge();
   const display = await createDisplay(bridge, formatIdle(false));
   const api = createApi({ baseUrl: config.apiBaseUrl, appKey: config.appKey });
   const keyterms = lexicon.map((asset) => asset.name);
 
-  let stt: SttProvider;
-  if (config.sttMode === 'deepgram') {
-    stt = createDeepgramStt({ getToken: () => api.getSttToken(), keyterms });
-  } else {
-    const scripted = createScriptedStt();
-    phone.onSay((text) => scripted.say(text));
-    if (demoRequested(window.location.search)) playDemo((text) => scripted.say(text));
-    stt = scripted;
-  }
+  const scripted = config.sttMode === 'scripted' ? createScriptedStt() : null;
+  const stt: SttProvider =
+    scripted ?? createDeepgramStt({ getToken: () => api.getSttToken(), keyterms });
+  if (scripted) phone.onSay((text) => scripted.say(text));
 
   let finalText = '';
   const app = createHeadsUp({
@@ -42,10 +41,12 @@ async function main() {
     stt,
     matcher: createMatcher([...lexicon]),
     api,
-    setMic: async (on) => {
-      if (config.sttMode === 'deepgram') await bridge.audioControl(on, AudioInputSource.Glasses);
-      phone.setStatus(on ? 'listening' : 'paused', on ? 'Listening' : 'Paused');
-    },
+    setMic: (on) =>
+      config.sttMode === 'deepgram'
+        ? bridge.audioControl(on, AudioInputSource.Glasses)
+        : Promise.resolve(true),
+    onListeningChange: (on) =>
+      phone.setStatus(on ? 'listening' : 'paused', on ? 'Listening' : 'Paused'),
     onTranscript: (segment) => {
       if (segment.isFinal) {
         finalText = `${finalText} ${segment.text}`.slice(-TRANSCRIPT_KEEP_CHARS);
@@ -59,7 +60,7 @@ async function main() {
 
   const unsubscribe = bridge.onEvenHubEvent((event) => {
     const pcm = event.audioEvent?.audioPcm;
-    if (pcm) stt.sendPcm(pcm);
+    if (pcm) app.sendPcm(pcm);
     const gesture = gestureOf(event);
     if (!gesture) return;
     if (gesture === 'double-tap') {
@@ -74,7 +75,16 @@ async function main() {
     app.handleGesture(gesture);
   });
 
-  await app.start();
+  try {
+    await app.start();
+    if (scripted && demoRequested(window.location.search)) playDemo((text) => scripted.say(text));
+  } catch (err) {
+    unsubscribe();
+    app.stop();
+    const message = err instanceof Error ? err.message : String(err);
+    display.show(`Heads Up\n\nCould not start:\n${message.slice(0, ERROR_CHARS)}`);
+    throw err;
+  }
 }
 
 main().catch((err: unknown) => {

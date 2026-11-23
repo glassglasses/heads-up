@@ -33,6 +33,7 @@ describe('createHeadsUp', () => {
   let stt: ScriptedStt;
   let getQuote: ReturnType<typeof vi.fn<(pair: string) => Promise<QuoteView>>>;
   let mic: boolean[];
+  let micResult: boolean;
   let app: HeadsUp;
 
   const last = () => screens.at(-1) ?? '';
@@ -40,6 +41,7 @@ describe('createHeadsUp', () => {
   beforeEach(async () => {
     screens = [];
     mic = [];
+    micResult = true;
     stt = createScriptedStt();
     getQuote = vi.fn((_pair: string) => Promise.resolve({ price: 187.4, changePercent: 6.2 }));
     let ids = 0;
@@ -50,7 +52,7 @@ describe('createHeadsUp', () => {
       api: { getQuote },
       setMic: (on) => {
         mic.push(on);
-        return Promise.resolve();
+        return Promise.resolve(micResult);
       },
       timers: noTimers,
       newId: () => `c${++ids}`,
@@ -97,7 +99,7 @@ describe('createHeadsUp', () => {
       },
       matcher: createMatcher(assets),
       api: { getQuote },
-      setMic: () => Promise.resolve(),
+      setMic: () => Promise.resolve(true),
       timers: noTimers,
     });
     await interimApp.start();
@@ -129,5 +131,120 @@ describe('createHeadsUp', () => {
     await settle();
     expect(mic).toEqual([true, false]);
     expect(last()).toContain('[mic off]');
+  });
+});
+
+describe('createHeadsUp lifecycle', () => {
+  function rawApp(options: { micResults?: boolean[]; quote?: () => Promise<QuoteView> } = {}) {
+    let handlers: SttHandlers | null = null;
+    const screens: string[] = [];
+    const errors: string[] = [];
+    const pcm: Uint8Array[] = [];
+    const micResults = [...(options.micResults ?? [])];
+    const pending: { run: () => void; ms: number }[] = [];
+    const timers: CardTimers = {
+      setTimeout: (run, ms) => pending.push({ run, ms }),
+      clearTimeout: () => {},
+    };
+    const app = createHeadsUp({
+      display: { show: (text) => screens.push(text) },
+      stt: {
+        start: (h) => {
+          handlers = h;
+          return Promise.resolve();
+        },
+        sendPcm: (chunk) => pcm.push(chunk),
+        stop: () => {},
+      },
+      matcher: createMatcher(assets),
+      api: {
+        getQuote: options.quote ?? (() => Promise.resolve({ price: 1, changePercent: 1 })),
+      },
+      setMic: () => Promise.resolve(micResults.shift() ?? true),
+      onError: (err) => errors.push(err.message),
+      timers,
+    });
+    const emit = (text: string, isFinal = false) =>
+      (handlers as SttHandlers | null)?.onSegment({ text, isFinal });
+    return { app, emit, screens, errors, pcm };
+  }
+
+  it('does not confirm an asset when the interim results in between disagree', async () => {
+    const { app, emit } = rawApp();
+    await app.start();
+    emit('solana');
+    emit('so a lot');
+    emit('solana');
+    expect(app.cards.current()).toBeNull();
+  });
+
+  it('forgets interim results when listening is toggled', async () => {
+    const { app, emit } = rawApp();
+    await app.start();
+    emit('solana');
+    app.handleGesture('long-press');
+    await settle();
+    app.handleGesture('long-press');
+    await settle();
+    emit('solana');
+    expect(app.cards.current()).toBeNull();
+  });
+
+  it('ignores audio and transcripts while paused', async () => {
+    const { app, emit, pcm } = rawApp();
+    await app.start();
+    app.handleGesture('long-press');
+    await settle();
+    app.sendPcm(new Uint8Array([1]));
+    emit('solana', true);
+    expect([pcm.length, app.cards.current()]).toEqual([0, null]);
+  });
+
+  it('keeps listening and reports an error when the mic refuses to turn off', async () => {
+    const { app, errors, screens } = rawApp({ micResults: [true, false] });
+    await app.start();
+    app.handleGesture('long-press');
+    await settle();
+    expect(app.isListening()).toBe(true);
+    expect(errors).toEqual(['microphone refused to turn off']);
+    expect(screens.at(-1)).toContain('[mic]');
+  });
+
+  it('does not start listening when the mic refuses to turn on', async () => {
+    const { app } = rawApp({ micResults: [false] });
+    await app.start();
+    expect(app.isListening()).toBe(false);
+  });
+
+  it('renders nothing and ignores input after stop', async () => {
+    let resolveQuote: (q: QuoteView) => void = () => {};
+    const { app, emit, screens, pcm } = rawApp({
+      quote: () => new Promise((resolve) => (resolveQuote = resolve)),
+    });
+    await app.start();
+    emit('solana', true);
+    const before = screens.length;
+    app.stop();
+    resolveQuote({ price: 1, changePercent: 1 });
+    await settle();
+    emit('bitcoin', true);
+    app.sendPcm(new Uint8Array([1]));
+    app.handleGesture('swipe-down');
+    expect([screens.length, pcm.length]).toEqual([before, 0]);
+  });
+
+  it('shows a late quote only for the card it belongs to', async () => {
+    const resolvers: ((q: QuoteView) => void)[] = [];
+    const { app, emit, screens } = rawApp({
+      quote: () => new Promise((resolve) => resolvers.push(resolve)),
+    });
+    await app.start();
+    emit('solana', true);
+    app.cards.dismiss();
+    emit('bitcoin', true);
+    resolvers[0]?.({ price: 74.12, changePercent: 1 });
+    await settle();
+    expect(screens.at(-1)).toContain('BTC');
+    expect(screens.at(-1)).toContain('loading price...');
   });
 });

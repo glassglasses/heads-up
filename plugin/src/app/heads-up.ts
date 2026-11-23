@@ -11,14 +11,13 @@ import { createHistoryCursor } from '../cards/history-cursor.ts';
 import type { Gesture } from '../input.ts';
 import type { SttProvider, TranscriptSegment } from '../stt/provider.ts';
 
-export const INTERIM_CONFIRMATIONS = 2;
-
 export interface HeadsUpDeps {
   display: { show(text: string): void };
   stt: SttProvider;
   matcher: Matcher;
   api: Pick<Api, 'getQuote'>;
-  setMic(on: boolean): Promise<void>;
+  setMic(on: boolean): Promise<boolean>;
+  onListeningChange?(listening: boolean): void;
   onTranscript?(segment: TranscriptSegment): void;
   onError?(error: Error): void;
   now?: () => number;
@@ -29,17 +28,24 @@ export interface HeadsUpDeps {
 export interface HeadsUp {
   start(): Promise<void>;
   stop(): void;
+  sendPcm(chunk: Uint8Array): void;
   handleGesture(gesture: Gesture): void;
+  isListening(): boolean;
   cards: CardController;
 }
+
+const asError = (err: unknown) => (err instanceof Error ? err : new Error(String(err)));
 
 export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
   const quotes = new Map<string, QuoteState>();
   const cursor = createHistoryCursor();
-  const interimCounts = new Map<string, number>();
+  let previousInterim = new Set<string>();
   let listening = false;
+  let toggling = false;
+  let stopped = false;
 
   const render = () => {
+    if (stopped) return;
     const history = cards.history();
     const index = cursor.position(history.length);
     const card = index === null ? cards.current() : history[index];
@@ -57,17 +63,27 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
     );
   };
 
+  const pruneQuotes = () => {
+    const kept = new Set(cards.history().map((c) => c.id));
+    for (const id of quotes.keys()) if (!kept.has(id)) quotes.delete(id);
+  };
+
   const loadQuote = (card: Card) => {
     quotes.set(card.id, { status: 'loading' });
+    pruneQuotes();
     deps.api
       .getQuote(card.pair)
       .then((quote) => quotes.set(card.id, { status: 'ready', quote }))
-      .catch(() => quotes.set(card.id, { status: 'error' }))
+      .catch((err: unknown) => {
+        quotes.set(card.id, { status: 'error' });
+        deps.onError?.(asError(err));
+      })
       .finally(render);
   };
 
   const cards = createCardController({
     onChange: (card) => {
+      if (stopped) return;
       if (card) {
         cursor.reset();
         loadQuote(card);
@@ -86,45 +102,58 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
   };
 
   const onSegment = (segment: TranscriptSegment) => {
+    if (stopped || !listening) return;
     deps.onTranscript?.(segment);
     const detections = deps.matcher.match(segment.text);
     if (segment.isFinal) {
-      interimCounts.clear();
+      previousInterim = new Set();
       offer(detections);
       return;
     }
-    const confirmed = detections.filter((d) => {
-      const count = (interimCounts.get(d.symbol) ?? 0) + 1;
-      interimCounts.set(d.symbol, count);
-      return count >= INTERIM_CONFIRMATIONS;
-    });
-    offer(confirmed);
+    const current = new Set(detections.map((d) => d.symbol));
+    offer(detections.filter((d) => previousInterim.has(d.symbol)));
+    previousInterim = current;
   };
 
   const setListening = async (on: boolean) => {
-    listening = on;
-    render();
+    if (toggling || stopped || on === listening) return;
+    toggling = true;
     try {
-      await deps.setMic(on);
+      const ok = await deps.setMic(on);
+      if (!ok) throw new Error(`microphone refused to turn ${on ? 'on' : 'off'}`);
+      listening = on;
+      previousInterim = new Set();
+      deps.onListeningChange?.(on);
+      render();
     } catch (err) {
-      deps.onError?.(err instanceof Error ? err : new Error(String(err)));
+      deps.onError?.(asError(err));
+    } finally {
+      toggling = false;
     }
   };
 
   return {
     cards,
+    isListening: () => listening,
     async start() {
-      await deps.stt.start({
-        onSegment,
-        onError: (err) => deps.onError?.(err),
-      });
+      render();
+      await deps.stt.start({ onSegment, onError: (err) => deps.onError?.(err) });
       await setListening(true);
     },
     stop() {
-      void setListening(false);
+      if (stopped) return;
+      const wasListening = listening;
+      stopped = true;
+      listening = false;
+      cards.dispose();
       deps.stt.stop();
+      if (wasListening) void deps.setMic(false).catch(() => {});
+    },
+    sendPcm(chunk) {
+      if (listening && !stopped) deps.stt.sendPcm(chunk);
     },
     handleGesture(gesture) {
+      if (stopped) return;
       const total = cards.history().length;
       if (gesture === 'swipe-down') {
         cursor.older(total);
