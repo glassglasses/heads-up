@@ -14,11 +14,13 @@ export function createHistoryCursor(): HistoryCursor {
   return {
     position: clamp,
     older(total) {
+      clamp(total);
       if (total === 0) return null;
       index = index === null ? 0 : Math.min(index + 1, total - 1);
       return index;
     },
     newer(total) {
+      clamp(total);
       if (index === null) return null;
       index = index === 0 ? null : index - 1;
       return clamp(total);

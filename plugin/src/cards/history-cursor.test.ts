@@ -32,6 +32,16 @@ describe('createHistoryCursor', () => {
     expect(cursor.position(2)).toBe(1);
   });
 
+  it('moves newer from a clamped index after the history shrinks', () => {
+    const cursor = createHistoryCursor();
+    for (let i = 0; i < 5; i++) cursor.older(5);
+    expect(cursor.newer(2)).toBe(0);
+  });
+
+  it('stays live when moving newer with an empty history', () => {
+    expect(createHistoryCursor().newer(0)).toBeNull();
+  });
+
   it('reset goes back to live', () => {
     const cursor = createHistoryCursor();
     cursor.older(3);
