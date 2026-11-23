@@ -13,8 +13,12 @@ import { createOrderFlow, type OrderView } from '../order/flow.ts';
 import { formatOrder } from '../order/format.ts';
 import type { SttProvider, TranscriptSegment } from '../stt/provider.ts';
 
+export type ListeningMode = 'continuous' | 'on-demand';
+export const LISTEN_WINDOW_MS = 10_000;
+
 export interface HeadsUpDeps {
   display: { show(text: string): void };
+  mode?: ListeningMode;
   stt: SttProvider;
   matcher: Matcher;
   api: Pick<Api, 'getQuote' | 'getWhy' | 'placeOrder' | 'pollOrder'>;
@@ -23,6 +27,7 @@ export interface HeadsUpDeps {
   onListeningChange?(listening: boolean): void;
   onTranscript?(segment: TranscriptSegment): void;
   onError?(error: Error): void;
+  onWarning?(error: Error): void;
   now?: () => number;
   timers?: CardTimers;
   newId?: () => string;
@@ -34,6 +39,7 @@ export interface HeadsUp {
   sendPcm(chunk: Uint8Array): void;
   handleGesture(gesture: Gesture): void;
   isListening(): boolean;
+  setMode(mode: ListeningMode): void;
   cards: CardController;
 }
 
@@ -52,6 +58,12 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
   let listening = false;
   let toggling = false;
   let stopped = false;
+  let mode: ListeningMode = deps.mode ?? 'continuous';
+  let windowTimer: unknown = null;
+  let wanted = false;
+  let started = false;
+  let reported = false;
+  const timers = deps.timers ?? browserTimers;
   let orderView: OrderView | null = null;
   const orderHint = 'tap: buy $' + String(deps.orderUsd) + ' (testnet)';
 
@@ -65,7 +77,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
     const index = cursor.position(history.length);
     const card = index === null ? cards.current() : history[index];
     if (!card) {
-      deps.display.show(formatIdle(listening));
+      deps.display.show(formatIdle(listening, mode));
       return;
     }
     deps.display.show(
@@ -99,7 +111,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
         whys.set(card.id, why.kind === 'flat' ? 'flat over 24h' : why.reason);
         render();
       })
-      .catch((err: unknown) => deps.onError?.(asError(err)));
+      .catch((err: unknown) => deps.onWarning?.(asError(err)));
   };
 
   const loadQuote = (card: Card) => {
@@ -113,7 +125,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
       })
       .catch((err: unknown) => {
         quotes.set(card.id, { status: 'error' });
-        deps.onError?.(asError(err));
+        deps.onWarning?.(asError(err));
       })
       .finally(render);
   };
@@ -135,7 +147,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
   const orders = createOrderFlow({
     api: deps.api,
     quoteUsd: deps.orderUsd,
-    timers: deps.timers ?? browserTimers,
+    timers,
     onView: (view) => {
       if (stopped) return;
       if (view === null) cards.release();
@@ -179,6 +191,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
   const setListening = async (on: boolean) => {
     if (toggling || stopped || on === listening) return;
     toggling = true;
+    let changed = false;
     try {
       const ok = await deps.setMic(on);
       if (stopped) {
@@ -187,6 +200,8 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
       }
       if (!ok) throw new Error(`microphone refused to turn ${on ? 'on' : 'off'}`);
       listening = on;
+      changed = true;
+      reported = true;
       previousInterim = new Set();
       deps.onListeningChange?.(on);
       render();
@@ -195,19 +210,64 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
     } finally {
       toggling = false;
     }
+    if (changed) await reconcile();
+  };
+
+  // The mic follows `wanted`; a request that lands during a toggle is applied once it ends.
+  const reconcile = async () => {
+    if (!started || stopped || toggling || listening === wanted) return;
+    await setListening(wanted);
+  };
+
+  const clearWindow = () => {
+    if (windowTimer !== null) timers.clearTimeout(windowTimer);
+    windowTimer = null;
+  };
+
+  const want = (next: boolean) => {
+    wanted = next;
+    void reconcile();
+  };
+
+  const onLongPress = () => {
+    if (mode === 'continuous') {
+      want(!wanted);
+      return;
+    }
+    clearWindow();
+    if (wanted) {
+      want(false);
+      return;
+    }
+    windowTimer = timers.setTimeout(() => {
+      windowTimer = null;
+      want(false);
+    }, LISTEN_WINDOW_MS);
+    want(true);
   };
 
   return {
     cards,
     isListening: () => listening,
+    setMode(next) {
+      if (stopped || next === mode) return;
+      mode = next;
+      clearWindow();
+      render();
+      want(next === 'continuous');
+    },
     async start() {
       render();
       await deps.stt.start({ onSegment, onError: (err) => deps.onError?.(err) });
-      await setListening(true);
+      started = true;
+      wanted = mode === 'continuous';
+      await reconcile();
+      if (!reported) deps.onListeningChange?.(false);
     },
     stop() {
       if (stopped) return;
       const wasListening = listening;
+      clearWindow();
       stopped = true;
       listening = false;
       cards.dispose();
@@ -237,7 +297,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
         cursor.newer(total);
         render();
       } else if (gesture === 'long-press') {
-        void setListening(!listening);
+        onLongPress();
       }
     },
   };

@@ -5,7 +5,7 @@ import type { CardTimers } from '../cards/controller.ts';
 import type { QuoteView } from '../cards/format.ts';
 import type { SttHandlers } from '../stt/provider.ts';
 import { createScriptedStt, type ScriptedStt } from '../stt/scripted.ts';
-import { createHeadsUp, type HeadsUp } from './heads-up.ts';
+import { LISTEN_WINDOW_MS, createHeadsUp, type HeadsUp } from './heads-up.ts';
 
 const assets: LexiconAsset[] = [
   {
@@ -403,5 +403,132 @@ describe('createHeadsUp why line', () => {
     emit('bitcoin');
     await settle();
     expect(screens.at(-1)).toContain('flat over 24h');
+  });
+});
+
+describe('createHeadsUp listening modes', () => {
+  function modeApp(mode: 'continuous' | 'on-demand') {
+    const pending = new Map<number, { at: number; run: () => void }>();
+    let next = 1;
+    let clock = 0;
+    const timers: CardTimers = {
+      setTimeout: (run, ms) => {
+        pending.set(next, { at: clock + ms, run });
+        return next++;
+      },
+      clearTimeout: (handle) => pending.delete(handle as number),
+    };
+    const advance = (ms: number) => {
+      clock += ms;
+      for (const [handle, t] of [...pending]) {
+        if (t.at <= clock) {
+          pending.delete(handle);
+          t.run();
+        }
+      }
+    };
+    const mic: boolean[] = [];
+    const screens: string[] = [];
+    const app = createHeadsUp({
+      mode,
+      display: { show: (text) => screens.push(text) },
+      stt: { start: () => Promise.resolve(), sendPcm: () => {}, stop: () => {} },
+      matcher: createMatcher(assets),
+      api: { ...noOrders, getQuote: () => Promise.resolve({ price: 1, changePercent: 1 }) },
+      orderUsd: 50,
+      setMic: (on) => {
+        mic.push(on);
+        return Promise.resolve(true);
+      },
+      timers,
+    });
+    return { app, mic, screens, advance };
+  }
+
+  it('starts with the mic closed in on-demand mode', async () => {
+    const { app, mic, screens } = modeApp('on-demand');
+    await app.start();
+    expect([mic, app.isListening()]).toEqual([[], false]);
+    expect(screens.at(-1)).toContain('Long press to listen for 10 s');
+  });
+
+  it('opens a 10 s listening window on long press', async () => {
+    const { app, mic, advance } = modeApp('on-demand');
+    await app.start();
+    app.handleGesture('long-press');
+    await settle();
+    expect(app.isListening()).toBe(true);
+    advance(LISTEN_WINDOW_MS);
+    await settle();
+    expect([mic, app.isListening()]).toEqual([[true, false], false]);
+  });
+
+  it('closes the window early on a second long press', async () => {
+    const { app, mic, advance } = modeApp('on-demand');
+    await app.start();
+    app.handleGesture('long-press');
+    await settle();
+    app.handleGesture('long-press');
+    await settle();
+    advance(LISTEN_WINDOW_MS);
+    await settle();
+    expect(mic).toEqual([true, false]);
+  });
+
+  it('switches modes at runtime', async () => {
+    const { app, mic } = modeApp('continuous');
+    await app.start();
+    app.setMode('on-demand');
+    await settle();
+    app.setMode('continuous');
+    await settle();
+    expect([mic, app.isListening()]).toEqual([[true, false, true], true]);
+  });
+});
+
+describe('createHeadsUp mode races', () => {
+  it('applies a mode change made while the mic was still opening', async () => {
+    const resolvers: ((ok: boolean) => void)[] = [];
+    const calls: boolean[] = [];
+    const changes: boolean[] = [];
+    const app = createHeadsUp({
+      display: { show: () => {} },
+      stt: { start: () => Promise.resolve(), sendPcm: () => {}, stop: () => {} },
+      matcher: createMatcher(assets),
+      api: { ...noOrders, getQuote: () => Promise.resolve({ price: 1, changePercent: 1 }) },
+      orderUsd: 50,
+      setMic: (on) => {
+        calls.push(on);
+        return new Promise((resolve) => resolvers.push(resolve));
+      },
+      onListeningChange: (on) => changes.push(on),
+      timers: noTimers,
+    });
+    const started = app.start();
+    await settle();
+    app.setMode('on-demand');
+    resolvers.shift()?.(true);
+    await settle();
+    resolvers.shift()?.(true);
+    await started;
+    await settle();
+    expect([calls, app.isListening(), changes]).toEqual([[true, false], false, [true, false]]);
+  });
+
+  it('reports the paused state at start in on-demand mode', async () => {
+    const changes: boolean[] = [];
+    const app = createHeadsUp({
+      mode: 'on-demand',
+      display: { show: () => {} },
+      stt: { start: () => Promise.resolve(), sendPcm: () => {}, stop: () => {} },
+      matcher: createMatcher(assets),
+      api: { ...noOrders, getQuote: () => Promise.resolve({ price: 1, changePercent: 1 }) },
+      orderUsd: 50,
+      setMic: () => Promise.resolve(true),
+      onListeningChange: (on) => changes.push(on),
+      timers: noTimers,
+    });
+    await app.start();
+    expect(changes).toEqual([false]);
   });
 });
