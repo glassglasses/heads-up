@@ -1,63 +1,242 @@
 [
-  { "text": "have you seen what bitcoin did overnight", "expected": ["BTC"] },
-  { "text": "ethereum is lagging again this week", "expected": ["ETH"] },
-  { "text": "everyone at the conference was talking about solana", "expected": ["SOL"] },
-  { "text": "I think nvidia earnings are next wednesday", "expected": ["NVDA"] },
-  { "text": "tesla stock dropped after the delivery numbers", "expected": ["TSLA"] },
-  { "text": "did you see hyperliquid this morning", "expected": ["HYPE"] },
-  { "text": "my brother keeps buying dogecoin for some reason", "expected": ["DOGE"] },
-  { "text": "ripple won another case apparently", "expected": ["XRP"] },
-  { "text": "cardano and polkadot both look dead to me", "expected": ["ADA", "DOT"] },
-  { "text": "chainlink is pumping on the oracle news", "expected": ["LINK"] },
-  { "text": "coinbase shares are up after the earnings call", "expected": ["COIN"] },
-  { "text": "microstrategy bought more bitcoin again", "expected": ["MSTR", "BTC"] },
-  { "text": "palantir is the most hated stock I own", "expected": ["PLTR"] },
-  { "text": "apple stock is flat but microsoft rallied", "expected": ["AAPL", "MSFT"] },
-  { "text": "I am selling some link before the weekend", "expected": ["LINK"] },
-  { "text": "near token is up twenty percent today", "expected": ["NEAR"] },
-  { "text": "should I buy more sui or wait", "expected": ["SUI"] },
-  { "text": "the s and p 500 is at an all time high", "expected": ["SPY"] },
-  { "text": "litecoin is still around somehow", "expected": ["LTC"] },
-  { "text": "avalanche price is crashing hard", "expected": ["AVAX"] },
-  { "text": "binance coin held up better than the rest", "expected": ["BNB"] },
-  { "text": "pepe and bonk are pure gambling", "expected": ["PEPE", "BONK"] },
-  { "text": "amazon shares fell after the outage", "expected": ["AMZN"] },
-  { "text": "meta stock had a strong quarter", "expected": ["META"] },
-  { "text": "zcash is rallying for the first time in years", "expected": ["ZEC"] },
-  { "text": "I want to buy a b t c on the dip", "expected": ["BTC"] },
-  { "text": "it's e t h season according to twitter", "expected": ["ETH"] },
-  { "text": "uniswap volume is huge this month", "expected": ["UNI"] },
-  { "text": "arbitrum and optimism are fighting over users", "expected": ["ARB"] },
-  { "text": "robinhood stock doubled this year", "expected": ["HOOD"] },
-
-  { "text": "one more thing before we start the meeting", "expected": [] },
-  { "text": "can you send me the link to the slides", "expected": [] },
-  { "text": "the cafe near the station is closed", "expected": [] },
-  { "text": "gas prices are up again this month", "expected": [] },
-  { "text": "I ate an apple on the way to work", "expected": [] },
-  { "text": "let's meet at the circle in four hours", "expected": [] },
-  { "text": "the graph shows a curve going up", "expected": [] },
-  { "text": "the meteor shower on the horizon was beautiful", "expected": [] },
-  { "text": "she plays the oracle in that new movie", "expected": [] },
-  { "text": "we need a better strategy for the launch", "expected": [] },
-  { "text": "the sky was clear all night", "expected": [] },
-  { "text": "he is a real cyber security nerd", "expected": [] },
-  { "text": "my dog loves the sand at the beach", "expected": [] },
-  { "text": "the render took forever on my laptop", "expected": [] },
-  { "text": "that movie had too much hype", "expected": [] },
-  { "text": "the atom is the smallest unit of matter", "expected": [] },
-  { "text": "she dropped a coin in the fountain", "expected": [] },
-  { "text": "we went to see the intel briefing", "expected": [] },
-  { "text": "the river flows into the sea", "expected": [] },
-  { "text": "we should dash before the rain", "expected": [] },
-  { "text": "I need to mint a new password", "expected": [] },
-  { "text": "turn on the fan please", "expected": [] },
-  { "text": "the ray of light hit the window", "expected": [] },
-  { "text": "my kite got stuck in a tree", "expected": [] },
-  { "text": "a new era of remote work", "expected": [] },
-  { "text": "he sent the dot points by email", "expected": [] },
-  { "text": "pump the brakes on that idea", "expected": [] },
-  { "text": "she baked a cake for the team", "expected": [] },
-  { "text": "the hood of my car is dented", "expected": [] },
-  { "text": "they want to move the meeting to four", "expected": [] }
+  {
+    "text": "have you seen what bitcoin did overnight",
+    "expected": ["BTC"]
+  },
+  {
+    "text": "ethereum is lagging again this week",
+    "expected": ["ETH"]
+  },
+  {
+    "text": "everyone at the conference was talking about solana",
+    "expected": ["SOL"]
+  },
+  {
+    "text": "I think nvidia earnings are next wednesday",
+    "expected": ["NVDA"]
+  },
+  {
+    "text": "tesla stock dropped after the delivery numbers",
+    "expected": ["TSLA"]
+  },
+  {
+    "text": "did you see hyperliquid this morning",
+    "expected": ["HYPE"]
+  },
+  {
+    "text": "my brother keeps buying dogecoin for some reason",
+    "expected": ["DOGE"]
+  },
+  {
+    "text": "ripple won another case apparently",
+    "expected": ["XRP"]
+  },
+  {
+    "text": "cardano and polkadot both look dead to me",
+    "expected": ["ADA", "DOT"]
+  },
+  {
+    "text": "chainlink is pumping on the oracle news",
+    "expected": ["LINK"]
+  },
+  {
+    "text": "coinbase shares are up after the earnings call",
+    "expected": ["COIN"]
+  },
+  {
+    "text": "microstrategy bought more bitcoin again",
+    "expected": ["MSTR", "BTC"]
+  },
+  {
+    "text": "palantir is the most hated stock I own",
+    "expected": ["PLTR"]
+  },
+  {
+    "text": "apple stock is flat but microsoft rallied",
+    "expected": ["AAPL", "MSFT"]
+  },
+  {
+    "text": "I am selling some link before the weekend",
+    "expected": ["LINK"]
+  },
+  {
+    "text": "near token is up twenty percent today",
+    "expected": ["NEAR"]
+  },
+  {
+    "text": "should I buy more sui or wait",
+    "expected": ["SUI"]
+  },
+  {
+    "text": "the s and p 500 is at an all time high",
+    "expected": ["SPY"]
+  },
+  {
+    "text": "litecoin is still around somehow",
+    "expected": ["LTC"]
+  },
+  {
+    "text": "avalanche price is crashing hard",
+    "expected": ["AVAX"]
+  },
+  {
+    "text": "binance coin held up better than the rest",
+    "expected": ["BNB"]
+  },
+  {
+    "text": "pepe and bonk are pure gambling",
+    "expected": ["PEPE", "BONK"]
+  },
+  {
+    "text": "amazon shares fell after the outage",
+    "expected": ["AMZN"]
+  },
+  {
+    "text": "meta stock had a strong quarter",
+    "expected": ["META"]
+  },
+  {
+    "text": "zcash is rallying for the first time in years",
+    "expected": ["ZEC"]
+  },
+  {
+    "text": "I want to buy a b t c on the dip",
+    "expected": ["BTC"]
+  },
+  {
+    "text": "it's e t h season according to twitter",
+    "expected": ["ETH"]
+  },
+  {
+    "text": "uniswap volume is huge this month",
+    "expected": ["UNI"]
+  },
+  {
+    "text": "arbitrum and optimism are fighting over users",
+    "expected": ["ARB", "OP"]
+  },
+  {
+    "text": "robinhood stock doubled this year",
+    "expected": ["HOOD"]
+  },
+  {
+    "text": "one more thing before we start the meeting",
+    "expected": []
+  },
+  {
+    "text": "can you send me the link to the slides",
+    "expected": []
+  },
+  {
+    "text": "the cafe near the station is closed",
+    "expected": []
+  },
+  {
+    "text": "the spark plug needs replacing",
+    "expected": []
+  },
+  {
+    "text": "I ate an apple on the way to work",
+    "expected": []
+  },
+  {
+    "text": "let's meet at the circle in four hours",
+    "expected": []
+  },
+  {
+    "text": "the graph shows a curve going up",
+    "expected": []
+  },
+  {
+    "text": "the old plasma screen finally broke",
+    "expected": []
+  },
+  {
+    "text": "she plays the oracle in that new movie",
+    "expected": []
+  },
+  {
+    "text": "we need a better strategy for the launch",
+    "expected": []
+  },
+  {
+    "text": "the sky was clear all night",
+    "expected": []
+  },
+  {
+    "text": "a quant job in London pays well",
+    "expected": []
+  },
+  {
+    "text": "my dog loves the sand at the beach",
+    "expected": []
+  },
+  {
+    "text": "the render took forever on my laptop",
+    "expected": []
+  },
+  {
+    "text": "that movie had too much hype",
+    "expected": []
+  },
+  {
+    "text": "the atom is the smallest unit of matter",
+    "expected": []
+  },
+  {
+    "text": "she dropped a coin in the fountain",
+    "expected": []
+  },
+  {
+    "text": "we went to see the intel briefing",
+    "expected": []
+  },
+  {
+    "text": "he stacks the chairs after class",
+    "expected": []
+  },
+  {
+    "text": "we should dash before the rain",
+    "expected": []
+  },
+  {
+    "text": "the office has a little zen garden",
+    "expected": []
+  },
+  {
+    "text": "the team has a lot of momentum this sprint",
+    "expected": []
+  },
+  {
+    "text": "the ray of light hit the window",
+    "expected": []
+  },
+  {
+    "text": "my kite got stuck in a tree",
+    "expected": []
+  },
+  {
+    "text": "you can see jupiter tonight",
+    "expected": []
+  },
+  {
+    "text": "he sent the dot points by email",
+    "expected": []
+  },
+  {
+    "text": "pump the brakes on that idea",
+    "expected": []
+  },
+  {
+    "text": "she baked a cake for the team",
+    "expected": []
+  },
+  {
+    "text": "the hood of my car is dented",
+    "expected": []
+  },
+  {
+    "text": "they want to move the meeting to four",
+    "expected": []
+  }
 ]

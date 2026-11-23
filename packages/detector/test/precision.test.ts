@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import transcripts from './fixtures/transcripts.json' with { type: 'json' };
 import lexicon from '../src/lexicon.json' with { type: 'json' };
 import type { LexiconAsset } from '../src/lexicon-types.ts';
-import { createMatcher } from '../src/matcher.ts';
+import { createMatcher, tokenize } from '../src/matcher.ts';
 
 interface Fixture {
   text: string;
@@ -54,6 +54,17 @@ describe('detector on annotated transcripts', () => {
 
   it(`reaches ${RECALL_TARGET * 100}% recall`, () => {
     expect(result.recall, result.misses.join('\n')).toBeGreaterThanOrEqual(RECALL_TARGET);
+  });
+
+  it('only uses trap sentences that contain a lexicon alias', () => {
+    const aliases = new Set(
+      (lexicon as LexiconAsset[]).flatMap((a) => a.aliases.map((alias) => alias.text)),
+    );
+    const inert = fixtures
+      .filter((f) => f.expected.length === 0)
+      .filter((f) => !tokenize(f.text).some((token) => aliases.has(token)))
+      .map((f) => f.text);
+    expect(inert).toEqual([]);
   });
 
   it(`matches a fragment in under ${MAX_MS_PER_FRAGMENT} ms`, () => {
