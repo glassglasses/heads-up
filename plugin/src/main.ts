@@ -7,7 +7,7 @@ import { readConfig } from './config.ts';
 import { demoRequested, playDemo } from './demo.ts';
 import { createDisplay } from './display.ts';
 import { gestureOf } from './input.ts';
-import { mountPhoneScreen } from './phone.ts';
+import { mountPhoneScreen, type ListeningMode } from './phone.ts';
 import { createDeepgramStt } from './stt/deepgram.ts';
 import type { SttProvider } from './stt/provider.ts';
 import { createScriptedStt } from './stt/scripted.ts';
@@ -15,6 +15,7 @@ import { createScriptedStt } from './stt/scripted.ts';
 const EXIT_WITH_CONFIRMATION = 1;
 const TRANSCRIPT_KEEP_CHARS = 2_000;
 const ERROR_CHARS = 120;
+const MODE_KEY = 'listeningMode';
 
 const config = readConfig(import.meta.env);
 const root = document.querySelector<HTMLElement>('#app');
@@ -36,7 +37,12 @@ async function main() {
   if (scripted) phone.onSay((text) => scripted.say(text));
 
   let finalText = '';
+  const storedMode = await bridge.getLocalStorage(MODE_KEY).catch(() => '');
+  const mode: ListeningMode = storedMode === 'on-demand' ? 'on-demand' : 'continuous';
+  phone.setMode(mode);
+
   const app = createHeadsUp({
+    mode,
     display,
     stt,
     matcher: createMatcher([...lexicon]),
@@ -57,6 +63,12 @@ async function main() {
       }
     },
     onError: (err) => phone.setStatus('error', err.message),
+    onWarning: (err) => console.warn(err.message),
+  });
+
+  phone.onModeChange((next) => {
+    app.setMode(next);
+    void bridge.setLocalStorage(MODE_KEY, next).catch(() => {});
   });
 
   const unsubscribe = bridge.onEvenHubEvent((event) => {

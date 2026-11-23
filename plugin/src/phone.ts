@@ -1,9 +1,13 @@
+export type ListeningMode = 'continuous' | 'on-demand';
+
 export type Status = 'connecting' | 'listening' | 'paused' | 'error';
 
 export interface PhoneScreen {
   setStatus(kind: Status, text: string): void;
   setTranscript(finalText: string, interimText: string): void;
   onSay(handler: (text: string) => void): void;
+  setMode(mode: ListeningMode): void;
+  onModeChange(handler: (mode: ListeningMode) => void): void;
 }
 
 export interface PhoneOptions {
@@ -27,6 +31,8 @@ const STYLES = `
   .interim { color: #919191; }
   form { display: flex; gap: 8px; }
   form[hidden] { display: none; }
+  select { font: inherit; background: #2e2e2e; color: #e5e5e5; border: 1px solid #3e3e3e;
+    border-radius: 8px; padding: 4px 8px; }
   input { flex: 1; font: inherit; padding: 8px 12px; border-radius: 8px; border: 1px solid #3e3e3e;
     background: #2e2e2e; color: #e5e5e5; }
   button { font: inherit; padding: 8px 16px; border-radius: 8px; border: 0; background: #3cfa44;
@@ -57,6 +63,10 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
     placeholder: 'Type what was said, e.g. solana is ripping',
     autocomplete: 'off',
   });
+  const modeSelect = el('select', {}, [
+    el('option', { value: 'continuous', textContent: 'Listen continuously' }),
+    el('option', { value: 'on-demand', textContent: 'Listen on demand (long press, 10 s)' }),
+  ]);
   const form = el('form', { hidden: !options.scripted }, [
     input,
     el('button', { type: 'submit', textContent: 'Say' }),
@@ -68,11 +78,12 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
     el('main', { className: 'panel' }, [
       el('header', {}, [el('h1', { textContent: 'Heads Up' }), status]),
       transcript,
+      el('label', { className: 'muted', textContent: 'Listening mode ' }, [modeSelect]),
       form,
       el('p', {
         className: 'muted',
         textContent:
-          'Long press: pause or resume listening. Swipe: card history. Double tap: exit.',
+          'Long press: listen on or off. Tap: buy on testnet. Swipe: card history. Double tap: exit.',
       }),
       el('p', {
         className: 'muted',
@@ -82,6 +93,11 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
   );
 
   let sayHandler: ((text: string) => void) | null = null;
+  let modeHandler: ((mode: ListeningMode) => void) | null = null;
+  modeSelect.addEventListener('change', () => {
+    const mode = modeSelect.value === 'on-demand' ? 'on-demand' : 'continuous';
+    modeHandler?.(mode);
+  });
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     sayHandler?.(input.value);
@@ -99,6 +115,12 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
     },
     onSay(handler) {
       sayHandler = handler;
+    },
+    setMode(mode) {
+      modeSelect.value = mode;
+    },
+    onModeChange(handler) {
+      modeHandler = handler;
     },
   };
 }

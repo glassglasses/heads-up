@@ -27,6 +27,7 @@ export interface HeadsUpDeps {
   onListeningChange?(listening: boolean): void;
   onTranscript?(segment: TranscriptSegment): void;
   onError?(error: Error): void;
+  onWarning?(error: Error): void;
   now?: () => number;
   timers?: CardTimers;
   newId?: () => string;
@@ -107,7 +108,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
         whys.set(card.id, why.kind === 'flat' ? 'flat over 24h' : why.reason);
         render();
       })
-      .catch((err: unknown) => deps.onError?.(asError(err)));
+      .catch((err: unknown) => deps.onWarning?.(asError(err)));
   };
 
   const loadQuote = (card: Card) => {
@@ -121,7 +122,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
       })
       .catch((err: unknown) => {
         quotes.set(card.id, { status: 'error' });
-        deps.onError?.(asError(err));
+        deps.onWarning?.(asError(err));
       })
       .finally(render);
   };
