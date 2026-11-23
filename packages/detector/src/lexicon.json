@@ -1,0 +1,2018 @@
+[
+  {
+    "symbol": "BTC",
+    "pair": "BTCUSDT",
+    "name": "Bitcoin",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "bitcoin",
+        "risk": "safe"
+      },
+      {
+        "text": "btc",
+        "risk": "safe"
+      },
+      {
+        "text": "bitcoins",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "ETH",
+    "pair": "ETHUSDT",
+    "name": "Ethereum",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "ethereum",
+        "risk": "safe"
+      },
+      {
+        "text": "eth",
+        "risk": "safe"
+      },
+      {
+        "text": "ether",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "SOL",
+    "pair": "SOLUSDT",
+    "name": "Solana",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "solana",
+        "risk": "safe"
+      },
+      {
+        "text": "sol",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "NVDA",
+    "pair": "NVDABUSDT",
+    "name": "Nvidia",
+    "kind": "stock",
+    "aliases": [
+      {
+        "text": "nvidia",
+        "risk": "safe"
+      },
+      {
+        "text": "nvda",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "ZEC",
+    "pair": "ZECUSDT",
+    "name": "Zcash",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "zcash",
+        "risk": "safe"
+      },
+      {
+        "text": "zec",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "XRP",
+    "pair": "XRPUSDT",
+    "name": "XRP",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "xrp",
+        "risk": "safe"
+      },
+      {
+        "text": "ripple",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "NEAR",
+    "pair": "NEARUSDT",
+    "name": "NEAR Protocol",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "near protocol",
+        "risk": "safe"
+      },
+      {
+        "text": "near",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "BNB",
+    "pair": "BNBUSDT",
+    "name": "BNB",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "bnb",
+        "risk": "safe"
+      },
+      {
+        "text": "binance coin",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "HYPE",
+    "pair": "HYPEUSDT",
+    "name": "Hyperliquid",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "hyperliquid",
+        "risk": "safe"
+      },
+      {
+        "text": "hype",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "PEPE",
+    "pair": "PEPEUSDT",
+    "name": "Pepe",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "pepe",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "DOGE",
+    "pair": "DOGEUSDT",
+    "name": "Dogecoin",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "dogecoin",
+        "risk": "safe"
+      },
+      {
+        "text": "doge",
+        "risk": "safe"
+      },
+      {
+        "text": "doge coin",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "SUI",
+    "pair": "SUIUSDT",
+    "name": "Sui",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "sui",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "PROM",
+    "pair": "PROMUSDT",
+    "name": "Prom",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "prom",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "ENA",
+    "pair": "ENAUSDT",
+    "name": "Ethena",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "ethena",
+        "risk": "safe"
+      },
+      {
+        "text": "ena",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "UNI",
+    "pair": "UNIUSDT",
+    "name": "Uniswap",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "uniswap",
+        "risk": "safe"
+      },
+      {
+        "text": "uni",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "TRX",
+    "pair": "TRXUSDT",
+    "name": "TRON",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "tron",
+        "risk": "risky"
+      },
+      {
+        "text": "trx",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "ADA",
+    "pair": "ADAUSDT",
+    "name": "Cardano",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "cardano",
+        "risk": "safe"
+      },
+      {
+        "text": "ada",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "MU",
+    "pair": "MUBUSDT",
+    "name": "Micron",
+    "kind": "stock",
+    "aliases": [
+      {
+        "text": "micron",
+        "risk": "safe"
+      },
+      {
+        "text": "mu",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "LINK",
+    "pair": "LINKUSDT",
+    "name": "Chainlink",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "chainlink",
+        "risk": "safe"
+      },
+      {
+        "text": "link",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "CRCL",
+    "pair": "CRCLBUSDT",
+    "name": "Circle",
+    "kind": "stock",
+    "aliases": [
+      {
+        "text": "circle",
+        "risk": "risky"
+      },
+      {
+        "text": "crcl",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "LTC",
+    "pair": "LTCUSDT",
+    "name": "Litecoin",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "litecoin",
+        "risk": "safe"
+      },
+      {
+        "text": "ltc",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "MSTR",
+    "pair": "MSTRBUSDT",
+    "name": "MicroStrategy",
+    "kind": "stock",
+    "aliases": [
+      {
+        "text": "microstrategy",
+        "risk": "safe"
+      },
+      {
+        "text": "mstr",
+        "risk": "safe"
+      },
+      {
+        "text": "strategy",
+        "risk": "risky"
+      },
+      {
+        "text": "micro strategy",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "INJ",
+    "pair": "INJUSDT",
+    "name": "Injective",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "injective",
+        "risk": "safe"
+      },
+      {
+        "text": "inj",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "AAVE",
+    "pair": "AAVEUSDT",
+    "name": "Aave",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "aave",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "TAO",
+    "pair": "TAOUSDT",
+    "name": "Bittensor",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "bittensor",
+        "risk": "safe"
+      },
+      {
+        "text": "tao",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "AVAX",
+    "pair": "AVAXUSDT",
+    "name": "Avalanche",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "avalanche",
+        "risk": "risky"
+      },
+      {
+        "text": "avax",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "WLD",
+    "pair": "WLDUSDT",
+    "name": "Worldcoin",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "worldcoin",
+        "risk": "safe"
+      },
+      {
+        "text": "wld",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "PUMP",
+    "pair": "PUMPUSDT",
+    "name": "Pump.fun",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "pump fun",
+        "risk": "risky"
+      },
+      {
+        "text": "pump",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "QQQ",
+    "pair": "QQQBUSDT",
+    "name": "Nasdaq 100 ETF",
+    "kind": "stock",
+    "aliases": [
+      {
+        "text": "nasdaq 100 etf",
+        "risk": "safe"
+      },
+      {
+        "text": "qqq",
+        "risk": "safe"
+      },
+      {
+        "text": "nasdaq",
+        "risk": "risky"
+      },
+      {
+        "text": "triple q",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "QNT",
+    "pair": "QNTUSDT",
+    "name": "Quant",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "quant",
+        "risk": "risky"
+      },
+      {
+        "text": "qnt",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "GOOGL",
+    "pair": "GOOGLBUSDT",
+    "name": "Alphabet",
+    "kind": "stock",
+    "aliases": [
+      {
+        "text": "alphabet",
+        "risk": "safe"
+      },
+      {
+        "text": "googl",
+        "risk": "safe"
+      },
+      {
+        "text": "google",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "SKY",
+    "pair": "SKYUSDT",
+    "name": "Sky",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "sky",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "FET",
+    "pair": "FETUSDT",
+    "name": "Artificial Superintelligence Alliance",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "artificial superintelligence alliance",
+        "risk": "safe"
+      },
+      {
+        "text": "fet",
+        "risk": "safe"
+      },
+      {
+        "text": "fetch ai",
+        "risk": "safe"
+      },
+      {
+        "text": "fetch",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "INTC",
+    "pair": "INTCBUSDT",
+    "name": "Intel",
+    "kind": "stock",
+    "aliases": [
+      {
+        "text": "intel",
+        "risk": "risky"
+      },
+      {
+        "text": "intc",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "XLM",
+    "pair": "XLMUSDT",
+    "name": "Stellar",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "stellar",
+        "risk": "risky"
+      },
+      {
+        "text": "xlm",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "ARB",
+    "pair": "ARBUSDT",
+    "name": "Arbitrum",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "arbitrum",
+        "risk": "safe"
+      },
+      {
+        "text": "arb",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "MMT",
+    "pair": "MMTUSDT",
+    "name": "Momentum",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "momentum",
+        "risk": "risky"
+      },
+      {
+        "text": "mmt",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "BCH",
+    "pair": "BCHUSDT",
+    "name": "Bitcoin Cash",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "bitcoin cash",
+        "risk": "safe"
+      },
+      {
+        "text": "bch",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "ZRO",
+    "pair": "ZROUSDT",
+    "name": "LayerZero",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "layerzero",
+        "risk": "safe"
+      },
+      {
+        "text": "zro",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "TSLA",
+    "pair": "TSLABUSDT",
+    "name": "Tesla",
+    "kind": "stock",
+    "aliases": [
+      {
+        "text": "tesla",
+        "risk": "safe"
+      },
+      {
+        "text": "tsla",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "LISTA",
+    "pair": "LISTAUSDT",
+    "name": "Lista DAO",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "lista dao",
+        "risk": "safe"
+      },
+      {
+        "text": "lista",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "TRUMP",
+    "pair": "TRUMPUSDT",
+    "name": "Official Trump",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "official trump",
+        "risk": "safe"
+      },
+      {
+        "text": "trump",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "ONDO",
+    "pair": "ONDOUSDT",
+    "name": "Ondo",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "ondo",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "HBAR",
+    "pair": "HBARUSDT",
+    "name": "Hedera",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "hedera",
+        "risk": "safe"
+      },
+      {
+        "text": "hbar",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "COIN",
+    "pair": "COINBUSDT",
+    "name": "Coinbase",
+    "kind": "stock",
+    "aliases": [
+      {
+        "text": "coinbase",
+        "risk": "safe"
+      },
+      {
+        "text": "coin",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "NIGHT",
+    "pair": "NIGHTUSDT",
+    "name": "Midnight",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "midnight",
+        "risk": "risky"
+      },
+      {
+        "text": "night",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "WLFI",
+    "pair": "WLFIUSDT",
+    "name": "World Liberty Financial",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "world liberty financial",
+        "risk": "safe"
+      },
+      {
+        "text": "wlfi",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "ICP",
+    "pair": "ICPUSDT",
+    "name": "Internet Computer",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "internet computer",
+        "risk": "safe"
+      },
+      {
+        "text": "icp",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "FIL",
+    "pair": "FILUSDT",
+    "name": "Filecoin",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "filecoin",
+        "risk": "safe"
+      },
+      {
+        "text": "fil",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "ASTER",
+    "pair": "ASTERUSDT",
+    "name": "Aster",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "aster",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "XPL",
+    "pair": "XPLUSDT",
+    "name": "Plasma",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "plasma",
+        "risk": "risky"
+      },
+      {
+        "text": "xpl",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "PENGU",
+    "pair": "PENGUUSDT",
+    "name": "Pudgy Penguins",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "pudgy penguins",
+        "risk": "safe"
+      },
+      {
+        "text": "pengu",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "JUP",
+    "pair": "JUPUSDT",
+    "name": "Jupiter",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "jupiter",
+        "risk": "risky"
+      },
+      {
+        "text": "jup",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "APT",
+    "pair": "APTUSDT",
+    "name": "Aptos",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "aptos",
+        "risk": "safe"
+      },
+      {
+        "text": "apt",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "POL",
+    "pair": "POLUSDT",
+    "name": "POL",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "pol",
+        "risk": "risky"
+      },
+      {
+        "text": "polygon",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "DOT",
+    "pair": "DOTUSDT",
+    "name": "Polkadot",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "polkadot",
+        "risk": "safe"
+      },
+      {
+        "text": "dot",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "ALGO",
+    "pair": "ALGOUSDT",
+    "name": "Algorand",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "algorand",
+        "risk": "safe"
+      },
+      {
+        "text": "algo",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "DASH",
+    "pair": "DASHUSDT",
+    "name": "Dash",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "dash",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "AERO",
+    "pair": "AEROUSDT",
+    "name": "Aerodrome",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "aerodrome",
+        "risk": "safe"
+      },
+      {
+        "text": "aero",
+        "risk": "risky"
+      },
+      {
+        "text": "aerodrome finance",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "CAKE",
+    "pair": "CAKEUSDT",
+    "name": "PancakeSwap",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "pancakeswap",
+        "risk": "safe"
+      },
+      {
+        "text": "cake",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "SHIB",
+    "pair": "SHIBUSDT",
+    "name": "Shiba Inu",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "shiba inu",
+        "risk": "safe"
+      },
+      {
+        "text": "shib",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "AMD",
+    "pair": "AMDBUSDT",
+    "name": "AMD",
+    "kind": "stock",
+    "aliases": [
+      {
+        "text": "amd",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "TSM",
+    "pair": "TSMBUSDT",
+    "name": "TSMC",
+    "kind": "stock",
+    "aliases": [
+      {
+        "text": "tsmc",
+        "risk": "safe"
+      },
+      {
+        "text": "tsm",
+        "risk": "safe"
+      },
+      {
+        "text": "taiwan semiconductor",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "TIA",
+    "pair": "TIAUSDT",
+    "name": "Celestia",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "celestia",
+        "risk": "safe"
+      },
+      {
+        "text": "tia",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "RENDER",
+    "pair": "RENDERUSDT",
+    "name": "Render",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "render",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "ALLO",
+    "pair": "ALLOUSDT",
+    "name": "Allora",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "allora",
+        "risk": "safe"
+      },
+      {
+        "text": "allo",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "AMZN",
+    "pair": "AMZNBUSDT",
+    "name": "Amazon",
+    "kind": "stock",
+    "aliases": [
+      {
+        "text": "amazon",
+        "risk": "risky"
+      },
+      {
+        "text": "amzn",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "ETHFI",
+    "pair": "ETHFIUSDT",
+    "name": "Ether.fi",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "ether fi",
+        "risk": "risky"
+      },
+      {
+        "text": "ethfi",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "RAY",
+    "pair": "RAYUSDT",
+    "name": "Raydium",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "raydium",
+        "risk": "safe"
+      },
+      {
+        "text": "ray",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "BONK",
+    "pair": "BONKUSDT",
+    "name": "Bonk",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "bonk",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "LUNC",
+    "pair": "LUNCUSDT",
+    "name": "Terra Luna Classic",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "terra luna classic",
+        "risk": "safe"
+      },
+      {
+        "text": "lunc",
+        "risk": "safe"
+      },
+      {
+        "text": "luna classic",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "ETC",
+    "pair": "ETCUSDT",
+    "name": "Ethereum Classic",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "ethereum classic",
+        "risk": "risky"
+      },
+      {
+        "text": "etc",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "ATOM",
+    "pair": "ATOMUSDT",
+    "name": "Cosmos Hub",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "cosmos hub",
+        "risk": "safe"
+      },
+      {
+        "text": "atom",
+        "risk": "risky"
+      },
+      {
+        "text": "cosmos",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "SEI",
+    "pair": "SEIUSDT",
+    "name": "Sei",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "sei",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "PYTH",
+    "pair": "PYTHUSDT",
+    "name": "Pyth Network",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "pyth network",
+        "risk": "safe"
+      },
+      {
+        "text": "pyth",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "MORPHO",
+    "pair": "MORPHOUSDT",
+    "name": "Morpho",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "morpho",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "VIRTUAL",
+    "pair": "VIRTUALUSDT",
+    "name": "Virtuals Protocol",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "virtuals protocol",
+        "risk": "safe"
+      },
+      {
+        "text": "virtual",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "STRK",
+    "pair": "STRKUSDT",
+    "name": "Starknet",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "starknet",
+        "risk": "safe"
+      },
+      {
+        "text": "strk",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "SENT",
+    "pair": "SENTUSDT",
+    "name": "Sentient",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "sentient",
+        "risk": "risky"
+      },
+      {
+        "text": "sent",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "CRV",
+    "pair": "CRVUSDT",
+    "name": "Curve DAO",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "curve dao",
+        "risk": "safe"
+      },
+      {
+        "text": "crv",
+        "risk": "safe"
+      },
+      {
+        "text": "curve",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "ZAMA",
+    "pair": "ZAMAUSDT",
+    "name": "Zama",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "zama",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "DODO",
+    "pair": "DODOUSDT",
+    "name": "DODO",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "dodo",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "AVGO",
+    "pair": "AVGOBUSDT",
+    "name": "Broadcom",
+    "kind": "stock",
+    "aliases": [
+      {
+        "text": "broadcom",
+        "risk": "safe"
+      },
+      {
+        "text": "avgo",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "OP",
+    "pair": "OPUSDT",
+    "name": "Optimism",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "optimism",
+        "risk": "risky"
+      },
+      {
+        "text": "op",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "JST",
+    "pair": "JSTUSDT",
+    "name": "JUST",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "just",
+        "risk": "risky"
+      },
+      {
+        "text": "jst",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "ENS",
+    "pair": "ENSUSDT",
+    "name": "Ethereum Name Service",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "ethereum name service",
+        "risk": "safe"
+      },
+      {
+        "text": "ens",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "MEGA",
+    "pair": "MEGAUSDT",
+    "name": "MegaETH",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "megaeth",
+        "risk": "safe"
+      },
+      {
+        "text": "mega",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "KITE",
+    "pair": "KITEUSDT",
+    "name": "Kite",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "kite",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "ONE",
+    "pair": "ONEUSDT",
+    "name": "Harmony",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "harmony",
+        "risk": "risky"
+      },
+      {
+        "text": "one",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "LDO",
+    "pair": "LDOUSDT",
+    "name": "Lido DAO",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "lido dao",
+        "risk": "safe"
+      },
+      {
+        "text": "ldo",
+        "risk": "safe"
+      },
+      {
+        "text": "lido",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "PENDLE",
+    "pair": "PENDLEUSDT",
+    "name": "Pendle",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "pendle",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "AR",
+    "pair": "ARUSDT",
+    "name": "Arweave",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "arweave",
+        "risk": "safe"
+      },
+      {
+        "text": "ar",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "SPY",
+    "pair": "SPYBUSDT",
+    "name": "S&P 500 ETF",
+    "kind": "stock",
+    "aliases": [
+      {
+        "text": "s p 500 etf",
+        "risk": "safe"
+      },
+      {
+        "text": "spy",
+        "risk": "risky"
+      },
+      {
+        "text": "s and p",
+        "risk": "safe"
+      },
+      {
+        "text": "s p 500",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "ORCA",
+    "pair": "ORCAUSDT",
+    "name": "Orca",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "orca",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "EIGEN",
+    "pair": "EIGENUSDT",
+    "name": "EigenCloud",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "eigencloud",
+        "risk": "safe"
+      },
+      {
+        "text": "eigen",
+        "risk": "risky"
+      },
+      {
+        "text": "eigenlayer",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "BARD",
+    "pair": "BARDUSDT",
+    "name": "Lombard",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "lombard",
+        "risk": "safe"
+      },
+      {
+        "text": "bard",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "AAPL",
+    "pair": "AAPLBUSDT",
+    "name": "Apple",
+    "kind": "stock",
+    "aliases": [
+      {
+        "text": "apple",
+        "risk": "risky"
+      },
+      {
+        "text": "aapl",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "STX",
+    "pair": "STXUSDT",
+    "name": "Stacks",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "stacks",
+        "risk": "risky"
+      },
+      {
+        "text": "stx",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "ORDI",
+    "pair": "ORDIUSDT",
+    "name": "ORDI",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "ordi",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "META",
+    "pair": "METABUSDT",
+    "name": "Meta",
+    "kind": "stock",
+    "aliases": [
+      {
+        "text": "meta",
+        "risk": "risky"
+      },
+      {
+        "text": "facebook",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "RUNE",
+    "pair": "RUNEUSDT",
+    "name": "THORChain",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "thorchain",
+        "risk": "safe"
+      },
+      {
+        "text": "rune",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "ZEN",
+    "pair": "ZENUSDT",
+    "name": "Horizen",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "horizen",
+        "risk": "safe"
+      },
+      {
+        "text": "zen",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "SPK",
+    "pair": "SPKUSDT",
+    "name": "Spark",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "spark",
+        "risk": "risky"
+      },
+      {
+        "text": "spk",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "WIF",
+    "pair": "WIFUSDT",
+    "name": "dogwifhat",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "dogwifhat",
+        "risk": "safe"
+      },
+      {
+        "text": "wif",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "BABA",
+    "pair": "BABABUSDT",
+    "name": "Alibaba",
+    "kind": "stock",
+    "aliases": [
+      {
+        "text": "alibaba",
+        "risk": "safe"
+      },
+      {
+        "text": "baba",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "PLUME",
+    "pair": "PLUMEUSDT",
+    "name": "Plume",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "plume",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "W",
+    "pair": "WUSDT",
+    "name": "Wormhole",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "wormhole",
+        "risk": "safe"
+      },
+      {
+        "text": "w",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "SAND",
+    "pair": "SANDUSDT",
+    "name": "The Sandbox",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "the sandbox",
+        "risk": "safe"
+      },
+      {
+        "text": "sand",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "MET",
+    "pair": "METUSDT",
+    "name": "Meteora",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "meteora",
+        "risk": "safe"
+      },
+      {
+        "text": "met",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "DEXE",
+    "pair": "DEXEUSDT",
+    "name": "DeXe",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "dexe",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "JTO",
+    "pair": "JTOUSDT",
+    "name": "Jito",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "jito",
+        "risk": "safe"
+      },
+      {
+        "text": "jto",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "TRB",
+    "pair": "TRBUSDT",
+    "name": "Tellor Tributes",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "tellor tributes",
+        "risk": "safe"
+      },
+      {
+        "text": "trb",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "HOOD",
+    "pair": "HOODBUSDT",
+    "name": "Robinhood",
+    "kind": "stock",
+    "aliases": [
+      {
+        "text": "robinhood",
+        "risk": "safe"
+      },
+      {
+        "text": "hood",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "GALA",
+    "pair": "GALAUSDT",
+    "name": "GALA",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "gala",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "MSFT",
+    "pair": "MSFTBUSDT",
+    "name": "Microsoft",
+    "kind": "stock",
+    "aliases": [
+      {
+        "text": "microsoft",
+        "risk": "safe"
+      },
+      {
+        "text": "msft",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "S",
+    "pair": "SUSDT",
+    "name": "Sonic",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "sonic",
+        "risk": "risky"
+      },
+      {
+        "text": "s",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "SUPER",
+    "pair": "SUPERUSDT",
+    "name": "SuperVerse",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "superverse",
+        "risk": "safe"
+      },
+      {
+        "text": "super",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "FORM",
+    "pair": "FORMUSDT",
+    "name": "Four",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "four",
+        "risk": "risky"
+      },
+      {
+        "text": "form",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "LIT",
+    "pair": "LITUSDT",
+    "name": "Lighter",
+    "kind": "crypto",
+    "aliases": [
+      {
+        "text": "lighter",
+        "risk": "safe"
+      },
+      {
+        "text": "lit",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "ORCL",
+    "pair": "ORCLBUSDT",
+    "name": "Oracle",
+    "kind": "stock",
+    "aliases": [
+      {
+        "text": "oracle",
+        "risk": "risky"
+      },
+      {
+        "text": "orcl",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "QCOM",
+    "pair": "QCOMBUSDT",
+    "name": "Qualcomm",
+    "kind": "stock",
+    "aliases": [
+      {
+        "text": "qualcomm",
+        "risk": "safe"
+      },
+      {
+        "text": "qcom",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "DELL",
+    "pair": "DELLBUSDT",
+    "name": "Dell",
+    "kind": "stock",
+    "aliases": [
+      {
+        "text": "dell",
+        "risk": "risky"
+      }
+    ]
+  },
+  {
+    "symbol": "PLTR",
+    "pair": "PLTRBUSDT",
+    "name": "Palantir",
+    "kind": "stock",
+    "aliases": [
+      {
+        "text": "palantir",
+        "risk": "safe"
+      },
+      {
+        "text": "pltr",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "SMCI",
+    "pair": "SMCIBUSDT",
+    "name": "Super Micro",
+    "kind": "stock",
+    "aliases": [
+      {
+        "text": "super micro",
+        "risk": "safe"
+      },
+      {
+        "text": "smci",
+        "risk": "safe"
+      },
+      {
+        "text": "supermicro",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "NFLX",
+    "pair": "NFLXBUSDT",
+    "name": "Netflix",
+    "kind": "stock",
+    "aliases": [
+      {
+        "text": "netflix",
+        "risk": "safe"
+      },
+      {
+        "text": "nflx",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "CRWD",
+    "pair": "CRWDBUSDT",
+    "name": "CrowdStrike",
+    "kind": "stock",
+    "aliases": [
+      {
+        "text": "crowdstrike",
+        "risk": "safe"
+      },
+      {
+        "text": "crwd",
+        "risk": "safe"
+      }
+    ]
+  },
+  {
+    "symbol": "ASML",
+    "pair": "ASMLBUSDT",
+    "name": "ASML",
+    "kind": "stock",
+    "aliases": [
+      {
+        "text": "asml",
+        "risk": "safe"
+      }
+    ]
+  }
+]
