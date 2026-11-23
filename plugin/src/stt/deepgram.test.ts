@@ -329,6 +329,21 @@ describe('createDeepgramStt', () => {
     expect(timers.pending()).toBe(0);
   });
 
+  it('can be started again after giving up', async () => {
+    const stt = await startOpen();
+    sockets[0]?.serverClose(1011);
+    for (let i = 1; i <= MAX_RECONNECTS; i++) {
+      timers.advance(RECONNECT_BASE_DELAY_MS * 2 ** i);
+      await tick();
+      sockets[i]?.serverClose(1006);
+      await tick();
+    }
+    const restarted = stt.start(handlers);
+    await tick();
+    sockets.at(-1)?.open();
+    await expect(restarted).resolves.toBeUndefined();
+  });
+
   it('does not reset the retry budget for a server that drops before any result', async () => {
     await startOpen();
     for (let i = 0; i <= MAX_RECONNECTS; i++) {

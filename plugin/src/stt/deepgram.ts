@@ -110,6 +110,7 @@ class Session {
   constructor(
     private readonly options: ResolvedOptions,
     private readonly handlers: SttHandlers,
+    private readonly onEnded: () => void,
   ) {
     this.lastAudioAt = options.now();
     this.keepAlive = options.timers.setInterval(() => this.keepAliveTick(), KEEPALIVE_TICK_MS);
@@ -149,7 +150,9 @@ class Session {
   }
 
   end() {
+    if (this.ended) return;
     this.ended = true;
+    this.onEnded();
     this.options.timers.clearInterval(this.keepAlive);
     if (this.reconnectTimer !== null) this.options.timers.clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
@@ -216,13 +219,14 @@ export function createDeepgramStt(options: DeepgramOptions): SttProvider {
   return {
     async start(handlers) {
       if (session) throw new Error('speech-to-text already started');
-      const current = new Session(resolved, handlers);
+      const current = new Session(resolved, handlers, () => {
+        if (session === current) session = null;
+      });
       session = current;
       try {
         await current.connect();
       } catch (err) {
         current.end();
-        if (session === current) session = null;
         throw err;
       }
     },
