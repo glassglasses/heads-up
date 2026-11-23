@@ -3,9 +3,11 @@ import { cors } from 'hono/cors';
 import type { AppEnv } from './env';
 import { APP_KEY_HEADER, requireAppKey } from './middleware/app-key';
 import { rateLimit } from './middleware/rate-limit';
+import { sttTokenRoute } from './routes/stt-token';
 
 export interface AppOptions {
   now?: () => number;
+  fetch?: typeof fetch;
 }
 
 export function createApp(options: AppOptions = {}) {
@@ -28,6 +30,8 @@ export function createApp(options: AppOptions = {}) {
   const api = new Hono<AppEnv>();
   api.use('*', rateLimit(options.now));
   api.use('*', requireAppKey());
+  const upstream = options.fetch ?? ((input, init) => fetch(input, init));
+  api.route('/', sttTokenRoute(upstream));
   app.route('/', api);
 
   app.notFound((c) => c.json({ error: 'not_found' }, 404));
