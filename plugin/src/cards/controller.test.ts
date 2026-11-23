@@ -5,6 +5,7 @@ import {
   MAX_HISTORY,
   MAX_QUEUE,
   createCardController,
+  randomCardId,
   type Card,
   type CardAsset,
   type CardTimers,
@@ -128,6 +129,43 @@ describe('createCardController', () => {
     expect(cards.current()).toBeNull();
   });
 
+  it('dismiss ends a hold so the next card hides on time', () => {
+    const cards = make();
+    cards.offer(asset('BTC'));
+    cards.offer(asset('ETH'));
+    cards.hold();
+    cards.dismiss();
+    timers.advance(CARD_VISIBLE_MS);
+    expect(shown).toEqual(['BTC', 'ETH', null]);
+  });
+
+  it('hold without a current card does not freeze the next one', () => {
+    const cards = make();
+    cards.hold();
+    cards.offer(asset('BTC'));
+    timers.advance(CARD_VISIBLE_MS);
+    expect(cards.current()).toBeNull();
+  });
+
+  it('a stray release does not extend the visible time', () => {
+    const cards = make();
+    cards.offer(asset('BTC'));
+    timers.advance(CARD_VISIBLE_MS / 2);
+    cards.release();
+    timers.advance(CARD_VISIBLE_MS / 2);
+    expect(cards.current()).toBeNull();
+  });
+
+  it('gives the next card a full visible time after a dismiss', () => {
+    const cards = make();
+    cards.offer(asset('BTC'));
+    cards.offer(asset('ETH'));
+    timers.advance(CARD_VISIBLE_MS - 1);
+    cards.dismiss();
+    timers.advance(CARD_VISIBLE_MS - 1);
+    expect(cards.current()?.symbol).toBe('ETH');
+  });
+
   it('keeps a bounded most-recent-first history', () => {
     const cards = make();
     for (let i = 0; i < MAX_HISTORY + 5; i++) {
@@ -136,5 +174,15 @@ describe('createCardController', () => {
     }
     expect(cards.history()).toHaveLength(MAX_HISTORY);
     expect(cards.history()[0]?.symbol).toBe(`A${MAX_HISTORY + 4}`);
+  });
+});
+
+describe('randomCardId', () => {
+  it('leaves room for an attempt suffix within a 36 character order id', () => {
+    expect(randomCardId()).toMatch(/^[A-Za-z0-9_-]{1,32}$/);
+  });
+
+  it('is random', () => {
+    expect(randomCardId()).not.toBe(randomCardId());
   });
 });

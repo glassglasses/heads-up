@@ -36,6 +36,13 @@ export const ASSET_COOLDOWN_MS = 60_000;
 export const MAX_QUEUE = 3;
 export const MAX_HISTORY = 20;
 
+const CARD_ID_BYTES = 8;
+
+export function randomCardId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(CARD_ID_BYTES));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 const defaultTimers: CardTimers = {
   setTimeout: (handler, ms) => globalThis.setTimeout(handler, ms),
   clearTimeout: (handle) => globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>),
@@ -44,7 +51,7 @@ const defaultTimers: CardTimers = {
 export function createCardController(options: CardControllerOptions): CardController {
   const now = options.now ?? Date.now;
   const timers = options.timers ?? defaultTimers;
-  const newId = options.newId ?? (() => crypto.randomUUID());
+  const newId = options.newId ?? randomCardId;
   const lastShown = new Map<string, number>();
   const queue: CardAsset[] = [];
   let history: Card[] = [];
@@ -103,13 +110,16 @@ export function createCardController(options: CardControllerOptions): CardContro
     current: () => current,
     history: () => history,
     dismiss() {
+      held = false;
       if (current) advance();
     },
     hold() {
+      if (!current) return;
       held = true;
       clearHideTimer();
     },
     release() {
+      if (!held) return;
       held = false;
       if (current) armHideTimer();
     },
