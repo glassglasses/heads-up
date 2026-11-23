@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import type { Card } from '../cards/controller.ts';
+import { LINE_CHARS } from '../cards/format.ts';
+import { formatOrder } from './format.ts';
+
+const card: Card = {
+  id: 'c',
+  symbol: 'SOL',
+  pair: 'SOLUSDT',
+  name: 'Solana',
+  kind: 'crypto',
+  shownAt: 0,
+};
+
+describe('formatOrder', () => {
+  it('always says testnet on the confirm screen', () => {
+    expect(formatOrder({ kind: 'confirm', card, quoteUsd: 50 })).toContain(
+      'Buy $50 SOL on Binance testnet?',
+    );
+  });
+
+  it('shows a fill with quantity, price and amount', () => {
+    const text = formatOrder({
+      kind: 'filled',
+      card,
+      fill: {
+        pair: 'SOLUSDT',
+        qty: 0.2671234567,
+        avgPrice: 187.31,
+        quoteSpent: 50,
+        partial: false,
+      },
+      earlier: false,
+    });
+    expect(text).toContain('Filled 0.267123 SOL');
+    expect(text).toContain('at 187.31 (testnet)');
+    expect(text).toContain('spent 50.00 USDT');
+  });
+
+  it('says when a fill is partial', () => {
+    const text = formatOrder({
+      kind: 'filled',
+      card,
+      fill: { pair: 'SOLUSDT', qty: 0.1, avgPrice: 200, quoteSpent: 20, partial: true },
+      earlier: false,
+    });
+    expect(text).toContain('Partially filled 0.1 SOL');
+  });
+
+  it('tells the user a card was already bought', () => {
+    const text = formatOrder({
+      kind: 'filled',
+      card,
+      fill: { pair: 'SOLUSDT', qty: 0.1, avgPrice: 200, quoteSpent: 20, partial: false },
+      earlier: true,
+    });
+    expect(text).toContain('Already bought on this card');
+  });
+
+  it('says no new order is sent while checking', () => {
+    expect(formatOrder({ kind: 'checking', card })).toContain('no new order is sent');
+  });
+
+  it('keeps every line within the width', () => {
+    const text = formatOrder({ kind: 'failed', card, reason: 'x'.repeat(200) });
+    expect(Math.max(...text.split('\n').map((l) => l.length))).toBeLessThanOrEqual(LINE_CHARS);
+  });
+});

@@ -29,3 +29,68 @@ describe('createApi', () => {
     await expect(api.getQuote('SOLUSDT')).rejects.toThrow('invalid quote');
   });
 });
+
+describe('orders', () => {
+  const order = { cardId: 'abc', attempt: 1, pair: 'SOLUSDT', quoteUsd: 50 };
+  const fill = { pair: 'SOLUSDT', qty: 0.25, avgPrice: 200, quoteSpent: 50, partial: false };
+
+  it('posts the order and reads a fill', async () => {
+    const { api, fetcher } = apiWith(Response.json({ status: 'filled', ...fill }));
+    await expect(api.placeOrder(order)).resolves.toEqual({ status: 'filled', fill });
+    expect(fetcher.mock.calls[0]?.[1]).toMatchObject({
+      method: 'POST',
+      body: JSON.stringify(order),
+    });
+  });
+
+  it('reads a rejection as failed', async () => {
+    const { api } = apiWith(
+      Response.json({ status: 'failed', reason: 'no balance' }, { status: 409 }),
+    );
+    await expect(api.placeOrder(order)).resolves.toEqual({
+      status: 'failed',
+      reason: 'no balance',
+    });
+  });
+
+  it('treats a lost response as pending so the order is polled, not resent', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('network'));
+    const api = createApi({ baseUrl: 'https://w.example', appKey: 'k', fetch: fetcher });
+    await expect(api.placeOrder(order)).resolves.toEqual({ status: 'pending' });
+  });
+
+  it('surfaces a client error such as the rate limit', async () => {
+    const { api } = apiWith(Response.json({ error: 'order_rate_limited' }, { status: 429 }));
+    await expect(api.placeOrder(order)).rejects.toThrow('too many orders, wait a minute');
+  });
+
+  it('surfaces orders not being configured on the backend', async () => {
+    const { api } = apiWith(Response.json({ error: 'orders_not_configured' }, { status: 503 }));
+    await expect(api.placeOrder(order)).rejects.toThrow('orders not set up on the backend');
+  });
+
+  it('treats a 503 that is not the Worker refusal as pending', async () => {
+    const { api } = apiWith(new Response('<html>overloaded</html>', { status: 503 }));
+    await expect(api.placeOrder(order)).resolves.toEqual({ status: 'pending' });
+  });
+
+  it.each([
+    ['invalid_order', 400, 'order not accepted'],
+    ['unauthorized', 401, 'app not authorized'],
+    ['rate_limited', 429, 'too many requests, wait a minute'],
+  ])('maps the Worker refusal %s to a message', async (error, status, message) => {
+    const { api } = apiWith(Response.json({ error }, { status }));
+    await expect(api.placeOrder(order)).rejects.toThrow(message);
+  });
+
+  it('treats a gateway error as pending', async () => {
+    const { api } = apiWith(new Response('bad gateway', { status: 502 }));
+    await expect(api.placeOrder(order)).resolves.toEqual({ status: 'pending' });
+  });
+
+  it('polls with the client order id and pair', async () => {
+    const { api, fetcher } = apiWith(Response.json({ status: 'pending' }, { status: 202 }));
+    await expect(api.pollOrder('abc-1', 'SOLUSDT')).resolves.toEqual({ status: 'pending' });
+    expect(fetcher.mock.calls[0]?.[0]).toBe('https://w.example/order/abc-1?pair=SOLUSDT');
+  });
+});

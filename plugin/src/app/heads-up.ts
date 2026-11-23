@@ -9,13 +9,16 @@ import {
 import { formatCard, formatIdle, type QuoteState } from '../cards/format.ts';
 import { createHistoryCursor } from '../cards/history-cursor.ts';
 import type { Gesture } from '../input.ts';
+import { createOrderFlow, type OrderView } from '../order/flow.ts';
+import { formatOrder } from '../order/format.ts';
 import type { SttProvider, TranscriptSegment } from '../stt/provider.ts';
 
 export interface HeadsUpDeps {
   display: { show(text: string): void };
   stt: SttProvider;
   matcher: Matcher;
-  api: Pick<Api, 'getQuote'>;
+  api: Pick<Api, 'getQuote' | 'placeOrder' | 'pollOrder'>;
+  orderUsd: number;
   setMic(on: boolean): Promise<boolean>;
   onListeningChange?(listening: boolean): void;
   onTranscript?(segment: TranscriptSegment): void;
@@ -36,6 +39,11 @@ export interface HeadsUp {
 
 const asError = (err: unknown) => (err instanceof Error ? err : new Error(String(err)));
 
+const browserTimers: CardTimers = {
+  setTimeout: (run, ms) => globalThis.setTimeout(run, ms),
+  clearTimeout: (handle) => globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>),
+};
+
 export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
   const quotes = new Map<string, QuoteState>();
   const cursor = createHistoryCursor();
@@ -43,9 +51,15 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
   let listening = false;
   let toggling = false;
   let stopped = false;
+  let orderView: OrderView | null = null;
+  const orderHint = 'tap: buy $' + String(deps.orderUsd) + ' (testnet)';
 
   const render = () => {
     if (stopped) return;
+    if (orderView) {
+      deps.display.show(formatOrder(orderView));
+      return;
+    }
     const history = cards.history();
     const index = cursor.position(history.length);
     const card = index === null ? cards.current() : history[index];
@@ -58,7 +72,9 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
         asset: card,
         quote: quotes.get(card.id) ?? { status: 'loading' },
         listening,
-        ...(index === null ? {} : { position: { index: index + 1, total: history.length } }),
+        ...(index === null
+          ? { hint: orderHint }
+          : { position: { index: index + 1, total: history.length } }),
       }),
     );
   };
@@ -94,6 +110,30 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
     ...(deps.timers ? { timers: deps.timers } : {}),
     ...(deps.newId ? { newId: deps.newId } : {}),
   });
+
+  const orders = createOrderFlow({
+    api: deps.api,
+    quoteUsd: deps.orderUsd,
+    timers: deps.timers ?? browserTimers,
+    onView: (view) => {
+      if (stopped) return;
+      if (view === null) cards.release();
+      orderView = view;
+      render();
+    },
+  });
+
+  const onTap = () => {
+    const current = cards.current();
+    if (!current) return;
+    if (orders.active()) {
+      orders.tap(current);
+      return;
+    }
+    if (cursor.position(cards.history().length) !== null) return;
+    cards.hold();
+    orders.tap(current);
+  };
 
   const offer = (detections: Detection[]) => {
     for (const d of detections) {
@@ -150,6 +190,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
       stopped = true;
       listening = false;
       cards.dispose();
+      orders.dispose();
       deps.stt.stop();
       if (wasListening)
         void deps.setMic(false).catch((err: unknown) => deps.onError?.(asError(err)));
@@ -159,6 +200,14 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
     },
     handleGesture(gesture) {
       if (stopped) return;
+      if (gesture === 'tap') {
+        onTap();
+        return;
+      }
+      if (orders.active()) {
+        orders.cancel();
+        return;
+      }
       const total = cards.history().length;
       if (gesture === 'swipe-down') {
         cursor.older(total);
