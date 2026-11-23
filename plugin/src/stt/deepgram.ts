@@ -18,8 +18,8 @@ export const MAX_KEYTERM_WORDS = 500;
 const NORMAL_CLOSURE = 1000;
 const BYTES_PER_SECOND = 16_000 * 2;
 const MAX_SENT_LOG = 1_000;
-// Deepgram rounds start and duration; this keeps a segment end from missing its own chunk.
-const AUDIO_END_TOLERANCE_S = 0.005;
+// Deepgram rounds start and duration to 2 decimals; this keeps a segment end from missing its own chunk.
+const AUDIO_END_TOLERANCE_S = 0.01;
 
 export type AuthScheme = 'bearer' | 'token';
 
@@ -115,6 +115,7 @@ class Session {
   // Deepgram times results from the start of each stream, counting only the audio it received.
   private audioSeconds = 0;
   private sentLog: { audioEnd: number; at: number }[] = [];
+  private evictedAudioEnd = 0;
 
   constructor(
     private readonly options: ResolvedOptions,
@@ -136,6 +137,7 @@ class Session {
         this.lastAudioAt = this.options.now();
         this.audioSeconds = 0;
         this.sentLog = [];
+        this.evictedAudioEnd = 0;
         resolve();
       };
       ws.onclose = (event) => {
@@ -160,13 +162,17 @@ class Session {
     this.lastAudioAt = this.options.now();
     this.audioSeconds += chunk.byteLength / BYTES_PER_SECOND;
     this.sentLog.push({ audioEnd: this.audioSeconds, at: this.lastAudioAt });
-    if (this.sentLog.length > MAX_SENT_LOG) this.sentLog.shift();
+    if (this.sentLog.length > MAX_SENT_LOG) {
+      this.evictedAudioEnd = this.sentLog.shift()?.audioEnd ?? this.evictedAudioEnd;
+    }
   }
 
   private audioEndAt(message: DeepgramMessage): number | undefined {
     const { start, duration } = message;
     if (typeof start !== 'number' || typeof duration !== 'number') return undefined;
     const end = start + duration - AUDIO_END_TOLERANCE_S;
+    // Its chunk was evicted: the oldest kept entry would date it too late.
+    if (end <= this.evictedAudioEnd) return undefined;
     return this.sentLog.find((entry) => entry.audioEnd >= end)?.at;
   }
 

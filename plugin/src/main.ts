@@ -51,8 +51,14 @@ async function main() {
   const keyterms = lexicon.map((asset) => asset.name);
 
   const scripted = config.sttMode === 'scripted' ? createScriptedStt() : null;
+  const latency = debug ? createLatencyTracker() : undefined;
   const stt: SttProvider =
-    scripted ?? createDeepgramStt({ getToken: () => api.getSttToken(), keyterms });
+    scripted ??
+    createDeepgramStt({
+      getToken: () => api.getSttToken(),
+      keyterms,
+      ...(latency ? { now: () => latency.now() } : {}),
+    });
   if (scripted) phone.onSay((text) => scripted.say(text));
 
   let finalText = '';
@@ -70,7 +76,6 @@ async function main() {
   const mode: ListeningMode = storedMode === 'on-demand' ? 'on-demand' : 'continuous';
   phone.setMode(mode);
 
-  const latency = debug ? createLatencyTracker() : undefined;
   const latencyLog = latency
     ? setInterval(
         () => console.info(`${LATENCY_LOG_PREFIX}${JSON.stringify(latency.summary())}`),

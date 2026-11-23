@@ -1,7 +1,7 @@
 export interface TranscriptSegment {
   text: string;
   isFinal: boolean;
-  /** When the last audio covered by this segment was sent, on the provider's clock. */
+  /** When the phone sent the last audio of this segment; must share the latency tracker's clock. */
   audioEndAt?: number;
 }
 

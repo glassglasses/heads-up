@@ -233,6 +233,46 @@ describe('createDeepgramStt', () => {
     expect(segments[0]?.audioEndAt).toBe(20_000);
   });
 
+  it('does not count audio dropped by backpressure', async () => {
+    const stt = await startOpen();
+    const socket = sockets[0];
+    if (!socket) throw new Error('no socket');
+    timers.clock = 1_000;
+    stt.sendPcm(new Uint8Array(3_200));
+    socket.bufferedAmount = MAX_BUFFERED_BYTES + 1;
+    stt.sendPcm(new Uint8Array(3_200));
+    socket.bufferedAmount = 0;
+    timers.clock = 1_300;
+    stt.sendPcm(new Uint8Array(3_200));
+    socket.receive({ ...results('solana', true), start: 0.1, duration: 0.1 });
+    expect(segments[0]?.audioEndAt).toBe(1_300);
+  });
+
+  it('leaves a segment undated once its chunk has left the log', async () => {
+    const stt = await startOpen();
+    for (let i = 0; i < 1_100; i++) {
+      timers.clock = i;
+      stt.sendPcm(new Uint8Array(320));
+    }
+    sockets[0]?.receive({ ...results('solana', true), start: 0, duration: 0.5 });
+    expect(segments[0]?.audioEndAt).toBeUndefined();
+  });
+
+  it('matches an end rounded up into the newest chunk', async () => {
+    const stt = await startOpen();
+    timers.clock = 1_000;
+    stt.sendPcm(new Uint8Array(3_200));
+    sockets[0]?.receive({ ...results('solana', false), start: 0, duration: 0.11 });
+    expect(segments[0]?.audioEndAt).toBe(1_000);
+  });
+
+  it('leaves a segment undated without numeric timings', async () => {
+    const stt = await startOpen();
+    stt.sendPcm(new Uint8Array(3_200));
+    sockets[0]?.receive({ ...results('solana', true), start: '0', duration: 0.1 });
+    expect(segments[0]?.audioEndAt).toBeUndefined();
+  });
+
   it('leaves a segment undated when its audio is unknown', async () => {
     await startOpen();
     sockets[0]?.receive({ ...results('solana', true), start: 4, duration: 1 });
