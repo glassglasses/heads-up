@@ -216,6 +216,28 @@ describe('createHeadsUp lifecycle', () => {
     expect(app.isListening()).toBe(false);
   });
 
+  it('turns the mic back off when stop lands while it was turning on', async () => {
+    let resolveMic: (ok: boolean) => void = () => {};
+    const calls: boolean[] = [];
+    const app = createHeadsUp({
+      display: { show: () => {} },
+      stt: { start: () => Promise.resolve(), sendPcm: () => {}, stop: () => {} },
+      matcher: createMatcher(assets),
+      api: { getQuote: () => Promise.resolve({ price: 1, changePercent: 1 }) },
+      setMic: (on) => {
+        calls.push(on);
+        return on ? new Promise((resolve) => (resolveMic = resolve)) : Promise.resolve(true);
+      },
+      timers: noTimers,
+    });
+    const started = app.start();
+    await settle();
+    app.stop();
+    resolveMic(true);
+    await started;
+    expect([calls, app.isListening()]).toEqual([[true, false], false]);
+  });
+
   it('renders nothing and ignores input after stop', async () => {
     let resolveQuote: (q: QuoteView) => void = () => {};
     const { app, emit, screens, pcm } = rawApp({

@@ -120,6 +120,10 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
     toggling = true;
     try {
       const ok = await deps.setMic(on);
+      if (stopped) {
+        if (ok && on) await deps.setMic(false);
+        return;
+      }
       if (!ok) throw new Error(`microphone refused to turn ${on ? 'on' : 'off'}`);
       listening = on;
       previousInterim = new Set();
@@ -147,7 +151,8 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
       listening = false;
       cards.dispose();
       deps.stt.stop();
-      if (wasListening) void deps.setMic(false).catch(() => {});
+      if (wasListening)
+        void deps.setMic(false).catch((err: unknown) => deps.onError?.(asError(err)));
     },
     sendPcm(chunk) {
       if (listening && !stopped) deps.stt.sendPcm(chunk);
