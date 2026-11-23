@@ -6,7 +6,19 @@ Built for the "Heads Up: Even Realities Hackathon" (track: Exchanges & Stocks).
 
 > Testnet only. No real funds, no custody, not financial advice.
 
-## How it works
+## Status
+
+Work in progress during the hackathon week. Each section below says what runs today and what is still being built; the full design is in [`plan.md`](plan.md).
+
+| Part                                                                   | State       |
+| ---------------------------------------------------------------------- | ----------- |
+| Plugin shell, display, gestures (simulator)                            | Done        |
+| Asset lexicon (100 crypto, 27 tokenized stocks) and transcript matcher | Done        |
+| Backend skeleton (auth, rate limit)                                    | Done        |
+| Microphone, speech-to-text, listening modes                            | In progress |
+| Price card, explanation line, testnet orders                           | Planned     |
+
+## How it works (target design)
 
 1. The glasses microphone streams audio to a speech-to-text service while the app is open.
 2. A local detector finds assets in the transcript (100 crypto assets and 27 tokenized stocks listed on Binance, with spoken aliases and context checks for ambiguous words).
@@ -15,7 +27,7 @@ Built for the "Heads Up: Even Realities Hackathon" (track: Exchanges & Stocks).
 
 Design and research notes: [`plan.md`](plan.md).
 
-## Privacy
+## Privacy (target design, enforced as each part lands)
 
 - Two listening modes: continuous, or on demand (long press opens a 10 s window).
 - A marker shows on the glasses and the phone whenever audio is being sent.
@@ -56,7 +68,7 @@ pnpm --filter @heads-up/worker dev
 
 Built during the hackathon (from 2026-11-23). What existed before:
 
-- The plugin started from the `asr` template of [even-realities/evenhub-templates](https://github.com/even-realities/evenhub-templates) (MIT), see `plugin/THIRD_PARTY_NOTICES.md`.
+- The plugin started from the `asr` template of [even-realities/evenhub-templates](https://github.com/even-realities/evenhub-templates) (MIT, commit `8cb0135` of 2026-08-07), see `plugin/THIRD_PARTY_NOTICES.md`.
 - Open-source libraries listed in the `package.json` files.
 - Public APIs: Even Hub SDK, Binance market data and Spot Testnet, CoinGecko (lexicon generation only).
 

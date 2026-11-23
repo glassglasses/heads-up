@@ -7,7 +7,7 @@ Even Realities G2 plugin for the "Heads Up" hackathon (deadline 2026-11-29 23:59
 Node 24 is required (`.node-version`; with fnm: `eval "$(fnm env)" && fnm use 24`). pnpm version is pinned in `package.json`.
 
 - `pnpm install`
-- `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm format`
+- `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm format`, `pnpm format:check` (all run in CI)
 - Plugin dev server: `pnpm --filter @heads-up/plugin dev` (port 5173)
 - Simulator: `pnpm --filter @heads-up/plugin simulate`, or with the automation API: `npx evenhub-simulator http://localhost:5173 --automation-port 9898` (then `GET /api/screenshot/glasses`, `POST /api/input {"action":"click"}`)
 - Worker: `pnpm --filter @heads-up/worker dev`; secrets in `worker/.dev.vars` (copy `.dev.vars.example`)
@@ -32,6 +32,6 @@ Node 24 is required (`.node-version`; with fnm: `eval "$(fnm env)" && fnm use 24
 - Double tap is reserved for exiting the app (system confirmation). Do not bind app actions to it.
 - In the simulator, swipes arrive as `textEvent`, taps and long press as `sysEvent`.
 - pnpm 12 fails CI installs on unapproved build scripts: new native deps need an `allowBuilds` entry in `pnpm-workspace.yaml`.
-- Binance testnet `newClientOrderId` is unique only among open orders; a filled MARKET order frees it. Order dedupe lives in the Worker (plan.md 6.2).
+- Binance testnet `newClientOrderId` is unique only among open orders; a filled MARKET order frees it (Binance spot testnet docs). Order dedupe must live in the Worker (plan.md 6.2).
 - Binance tokenized stocks trade as `<TICKER>BUSDT` (e.g. `NVDABUSDT`); the lexicon maps them to display symbols.
-- Typescript is pinned to 6.0.x because typescript-eslint does not support 6.1+ yet.
+- TypeScript is pinned to 6.0.x because typescript-eslint does not support 6.1+ yet.
