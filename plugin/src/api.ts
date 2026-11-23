@@ -97,6 +97,14 @@ export interface ApiOptions {
 }
 
 const REQUEST_TIMEOUT_MS = 8_000;
+const MAX_SPARK_POINTS = 48;
+
+function sparkOf(raw: unknown): number[] | null {
+  if (!Array.isArray(raw) || raw.length < 2 || raw.length > MAX_SPARK_POINTS) return null;
+  return raw.every((v) => typeof v === 'number' && Number.isFinite(v) && v > 0)
+    ? (raw as number[])
+    : null;
+}
 
 export function createApi(options: ApiOptions): Api {
   const fetcher = options.fetch ?? ((input, init) => fetch(input, init));
@@ -138,7 +146,12 @@ export function createApi(options: ApiOptions): Api {
       ) {
         throw new Error(`/quote/${pair} returned an invalid quote`);
       }
-      return { price: body.price, changePercent: body.changePercent };
+      const spark = sparkOf(body.spark);
+      return {
+        price: body.price,
+        changePercent: body.changePercent,
+        ...(spark ? { spark } : {}),
+      };
     },
     async getWhy(why) {
       const query = new URLSearchParams({

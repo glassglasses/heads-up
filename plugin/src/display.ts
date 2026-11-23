@@ -1,5 +1,8 @@
 import {
   CreateStartUpPageContainer,
+  ImageContainerProperty,
+  ImageRawDataUpdate,
+  ImageRawDataUpdateResult,
   RebuildPageContainer,
   StartUpPageCreateResult,
   TextContainerProperty,
@@ -12,15 +15,28 @@ export const SCREEN_HEIGHT = 288;
 const MAIN_CONTAINER_ID = 1;
 const MAIN_CONTAINER_NAME = 'main';
 const PADDING = 4;
+const CHART_CONTAINER_ID = 2;
+const CHART_CONTAINER_NAME = 'chart';
 // The BLE render queue cannot keep up with per-token writes.
 export const RENDER_DEBOUNCE_MS = 120;
 const MAX_WRITE_RETRIES = 3;
 
 export interface Display {
   show(content: string): void;
+  /** Replaces the chart image in the top-right corner, which the card header leaves empty. */
+  sendChart(image: Uint8Array): Promise<boolean>;
 }
 
-export async function createDisplay(bridge: EvenAppBridge, initial: string): Promise<Display> {
+export interface ChartArea {
+  width: number;
+  height: number;
+}
+
+export async function createDisplay(
+  bridge: EvenAppBridge,
+  initial: string,
+  chartArea: ChartArea,
+): Promise<Display> {
   const main = new TextContainerProperty({
     xPosition: 0,
     yPosition: 0,
@@ -33,7 +49,15 @@ export async function createDisplay(bridge: EvenAppBridge, initial: string): Pro
     content: initial,
     isEventCapture: 1,
   });
-  const page = { containerTotalNum: 1, textObject: [main] };
+  const chart = new ImageContainerProperty({
+    xPosition: SCREEN_WIDTH - chartArea.width - PADDING,
+    yPosition: PADDING,
+    width: chartArea.width,
+    height: chartArea.height,
+    containerID: CHART_CONTAINER_ID,
+    containerName: CHART_CONTAINER_NAME,
+  });
+  const page = { containerTotalNum: 2, textObject: [main], imageObject: [chart] };
   const result = await bridge.createStartUpPageContainer(new CreateStartUpPageContainer(page));
   // The startup page can only be created once per app session; a WebView reload must rebuild it.
   if (result === StartUpPageCreateResult.invalid) {
@@ -77,6 +101,16 @@ export async function createDisplay(bridge: EvenAppBridge, initial: string): Pro
   };
 
   return {
+    async sendChart(image) {
+      const result = await bridge.updateImageRawData(
+        new ImageRawDataUpdate({
+          containerID: CHART_CONTAINER_ID,
+          containerName: CHART_CONTAINER_NAME,
+          imageData: image,
+        }),
+      );
+      return result === ImageRawDataUpdateResult.success;
+    },
     show(content) {
       pending = content;
       failures = 0;

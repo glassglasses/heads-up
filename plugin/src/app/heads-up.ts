@@ -8,6 +8,7 @@ import {
 } from '../cards/controller.ts';
 import { formatCard, formatIdle, type Holding, type QuoteState } from '../cards/format.ts';
 import { createHistoryCursor } from '../cards/history-cursor.ts';
+import type { ChartSink } from '../chart/glasses-chart.ts';
 import type { Gesture } from '../input.ts';
 import type { LatencyTracker } from '../latency.ts';
 import { createOrderFlow, type OrderView } from '../order/flow.ts';
@@ -19,6 +20,7 @@ export const LISTEN_WINDOW_MS = 10_000;
 
 export interface HeadsUpDeps {
   display: { show(text: string): void };
+  chart?: ChartSink;
   mode?: ListeningMode;
   stt: SttProvider;
   matcher: Matcher;
@@ -78,6 +80,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
   const render = () => {
     if (stopped) return;
     if (orderView) {
+      deps.chart?.show(null);
       deps.display.show(formatOrder(orderView));
       return;
     }
@@ -85,9 +88,12 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
     const index = cursor.position(history.length);
     const card = index === null ? cards.current() : history[index];
     if (!card) {
+      deps.chart?.show(null);
       deps.display.show(formatIdle(listening, mode));
       return;
     }
+    const quote = quotes.get(card.id);
+    deps.chart?.show(quote?.status === 'ready' ? (quote.quote.spark ?? null) : null);
     deps.display.show(
       formatCard({
         asset: card,
@@ -321,6 +327,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
     stop() {
       if (stopped) return;
       const wasListening = listening;
+      deps.chart?.show(null);
       clearWindow();
       stopped = true;
       listening = false;

@@ -706,3 +706,62 @@ describe('createHeadsUp latency wiring', () => {
     expect(calls).toContain('abandon c1');
   });
 });
+
+describe('createHeadsUp chart', () => {
+  async function chartedApp(spark?: number[], pending = false) {
+    const charts: (string | null)[] = [];
+    const stt = createScriptedStt();
+    const app = createHeadsUp({
+      display: { show: () => {} },
+      chart: { show: (values) => charts.push(values ? values.join(',') : null) },
+      stt,
+      matcher: createMatcher(assets),
+      api: {
+        ...noOrders,
+        getQuote: () =>
+          pending
+            ? new Promise(() => {})
+            : Promise.resolve({ price: 2, changePercent: 1, ...(spark ? { spark } : {}) }),
+      },
+      orderUsd: 50,
+      setMic: () => Promise.resolve(true),
+      timers: noTimers,
+      newId: () => 'card1',
+    });
+    await app.start();
+    stt.say('solana');
+    await settle();
+    return { app, charts };
+  }
+
+  it('draws the 24 h closes of the shown card', async () => {
+    const { charts } = await chartedApp([1, 2]);
+    expect(charts.at(-1)).toBe('1,2');
+  });
+
+  it('keeps the chart area blank while the price loads', async () => {
+    const { app, charts } = await chartedApp([1, 2], true);
+    expect([
+      app.cards.current()?.symbol,
+      charts.length > 1,
+      charts.every((c) => c === null),
+    ]).toEqual(['SOL', true, true]);
+  });
+
+  it('clears the chart when the app stops', async () => {
+    const { app, charts } = await chartedApp([1, 2]);
+    app.stop();
+    expect(charts.at(-1)).toBeNull();
+  });
+
+  it('clears the chart for the order confirm screen', async () => {
+    const { app, charts } = await chartedApp([1, 2]);
+    app.handleGesture('tap');
+    expect(charts.at(-1)).toBeNull();
+  });
+
+  it('shows no chart without closes', async () => {
+    const { charts } = await chartedApp();
+    expect(charts.every((c) => c === null)).toBe(true);
+  });
+});

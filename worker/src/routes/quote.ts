@@ -3,12 +3,16 @@ import type { AppEnv } from '../env';
 import { createTtlCache } from '../lib/ttl-cache';
 
 export const BINANCE_MARKET_DATA_URL = 'https://data-api.binance.vision/api/v3/ticker/24hr';
+export const BINANCE_KLINES_URL = 'https://data-api.binance.vision/api/v3/klines';
+// 25 hourly closes: the first one is about 24 h old, matching the ticker's 24 h change.
+export const SPARK_POINTS = 25;
 export const QUOTE_TTL_MS = 15_000;
 const QUOTE_CACHE_SIZE = 256;
 const UPSTREAM_TIMEOUT_MS = 5_000;
 const PAIR_PATTERN = /^[A-Z0-9]{2,20}USDT$/;
 const BINANCE_BAD_REQUEST = 400;
 const BINANCE_INVALID_SYMBOL = -1121;
+const KLINE_CLOSE_INDEX = 4;
 
 export interface Quote {
   pair: string;
@@ -17,6 +21,8 @@ export interface Quote {
   high: number;
   low: number;
   closeTime: number;
+  /** Hourly closes over the last 24 h, oldest first; missing when klines are unavailable. */
+  spark?: number[];
 }
 
 interface BinanceTicker24h {
@@ -77,6 +83,23 @@ async function fetchQuote(fetcher: typeof fetch, pair: string): Promise<Lookup> 
   }
 }
 
+async function fetchSpark(fetcher: typeof fetch, pair: string): Promise<number[] | null> {
+  try {
+    const url = `${BINANCE_KLINES_URL}?symbol=${pair}&interval=1h&limit=${SPARK_POINTS}`;
+    const res = await fetcher(url, { signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
+    if (!res.ok) return null;
+    const rows: unknown = await res.json();
+    if (!Array.isArray(rows)) return null;
+    const closes = rows.map((row: unknown) =>
+      Array.isArray(row) ? decimal(row[KLINE_CLOSE_INDEX]) : null,
+    );
+    if (closes.length < 2 || closes.some((c) => c === null || c <= 0)) return null;
+    return closes as number[];
+  } catch {
+    return null;
+  }
+}
+
 export function quoteRoute(fetcher: typeof fetch, now: () => number) {
   const cache = createTtlCache<Quote>(QUOTE_TTL_MS, QUOTE_CACHE_SIZE, now);
   const route = new Hono<AppEnv>();
@@ -88,12 +111,16 @@ export function quoteRoute(fetcher: typeof fetch, now: () => number) {
     const pair = raw.toUpperCase();
     const cached = cache.get(pair);
     if (cached) return c.json(cached);
-    const result = await fetchQuote(fetcher, pair);
+    const [result, spark] = await Promise.all([
+      fetchQuote(fetcher, pair),
+      fetchSpark(fetcher, pair),
+    ]);
     if ('error' in result) {
       return c.json({ error: result.error }, result.error === 'unknown_pair' ? 404 : 502);
     }
-    cache.set(pair, result.quote);
-    return c.json(result.quote);
+    const quote = spark ? { ...result.quote, spark } : result.quote;
+    cache.set(pair, quote);
+    return c.json(quote);
   });
   return route;
 }

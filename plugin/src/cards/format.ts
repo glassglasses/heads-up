@@ -3,6 +3,8 @@ import type { CardAsset } from './controller.ts';
 export interface QuoteView {
   price: number;
   changePercent: number;
+  /** Hourly closes over the last 24 h, oldest first. */
+  spark?: number[];
 }
 
 export interface Holding {

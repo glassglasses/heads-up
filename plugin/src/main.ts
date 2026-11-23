@@ -2,6 +2,8 @@ import { createMatcher, lexicon } from '@heads-up/detector';
 import { AudioInputSource, waitForEvenAppBridge } from '@evenrealities/even_hub_sdk';
 import { createApi } from './api.ts';
 import { createHeadsUp } from './app/heads-up.ts';
+import { createGlassesChart } from './chart/glasses-chart.ts';
+import { CHART_HEIGHT, CHART_WIDTH, renderSparkline } from './chart/render.ts';
 import { formatIdle } from './cards/format.ts';
 import { ORDER_AMOUNTS, readConfig, storedOrderUsd } from './config.ts';
 import { DEMO_MARKER_PREFIX, demoRequested, playDemo } from './demo.ts';
@@ -36,7 +38,10 @@ async function main() {
     throw new Error('VITE_API_BASE_URL and VITE_APP_KEY must be set at build time');
   }
   const bridge = await waitForEvenAppBridge();
-  const glasses = await createDisplay(bridge, formatIdle(false));
+  const glasses = await createDisplay(bridge, formatIdle(false), {
+    width: CHART_WIDTH,
+    height: CHART_HEIGHT,
+  });
   const debug = new URLSearchParams(window.location.search).get('debug') === '1';
   let demoPending = false;
   const display = debug
@@ -45,6 +50,7 @@ async function main() {
           console.info(`${DISPLAY_LOG_PREFIX}${JSON.stringify(text)}`);
           glasses.show(text);
         },
+        sendChart: (image: Uint8Array) => glasses.sendChart(image),
       }
     : glasses;
   const api = createApi({ baseUrl: config.apiBaseUrl, appKey: config.appKey });
@@ -86,8 +92,15 @@ async function main() {
     if (latencyLog !== null) clearInterval(latencyLog);
   };
 
+  const chart = createGlassesChart({
+    render: renderSparkline,
+    send: (image) => display.sendChart(image),
+    onError: (err) => console.warn(err.message),
+  });
+
   const app = createHeadsUp({
     mode,
+    chart,
     ...(latency ? { latency } : {}),
     display,
     stt,

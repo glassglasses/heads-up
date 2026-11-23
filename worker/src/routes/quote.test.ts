@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app';
 import type { Env } from '../env';
-import { BINANCE_MARKET_DATA_URL, QUOTE_TTL_MS } from './quote';
+import { BINANCE_KLINES_URL, BINANCE_MARKET_DATA_URL, QUOTE_TTL_MS } from './quote';
 
 const env: Env = { APP_KEY: 'secret' };
 const headers = { 'x-app-key': 'secret' };
@@ -15,6 +15,15 @@ const ticker = {
   closeTime: 1795450000000,
 };
 
+const klines = [
+  [0, '170.0', '171.0', '169.0', '170.5', '1'],
+  [1, '170.5', '188.0', '170.0', '187.4', '1'],
+];
+const tickerOnly = (input: RequestInfo | URL) =>
+  Promise.resolve(
+    String(input).startsWith(BINANCE_KLINES_URL) ? Response.json(klines) : Response.json(ticker),
+  );
+
 describe('GET /quote/:pair', () => {
   let clock: number;
   let fetcher: ReturnType<typeof vi.fn<typeof fetch>>;
@@ -22,9 +31,7 @@ describe('GET /quote/:pair', () => {
 
   beforeEach(() => {
     clock = 0;
-    fetcher = vi
-      .fn<typeof fetch>()
-      .mockImplementation(() => Promise.resolve(Response.json(ticker)));
+    fetcher = vi.fn<typeof fetch>().mockImplementation(tickerOnly);
     app = createApp({ fetch: fetcher, now: () => clock });
     vi.spyOn(console, 'error').mockImplementation(() => {});
   });
@@ -45,8 +52,34 @@ describe('GET /quote/:pair', () => {
       high: 190.1,
       low: 170.5,
       closeTime: 1795450000000,
+      spark: [170.5, 187.4],
     });
     expect(fetcher.mock.calls[0]?.[0]).toBe(`${BINANCE_MARKET_DATA_URL}?symbol=SOLUSDT`);
+    expect(fetcher.mock.calls[1]?.[0]).toBe(
+      `${BINANCE_KLINES_URL}?symbol=SOLUSDT&interval=1h&limit=25`,
+    );
+  });
+
+  it('still returns the quote when the 24 h closes are unavailable', async () => {
+    fetcher.mockImplementation((input) =>
+      String(input).startsWith(BINANCE_KLINES_URL)
+        ? Promise.resolve(new Response('', { status: 500 }))
+        : Promise.resolve(Response.json(ticker)),
+    );
+    const body = (await (await get('SOLUSDT')).json()) as Record<string, unknown>;
+    expect([body.price, 'spark' in body]).toEqual([187.4, false]);
+  });
+
+  it('drops 24 h closes with a malformed row', async () => {
+    fetcher.mockImplementation((input) =>
+      Promise.resolve(
+        String(input).startsWith(BINANCE_KLINES_URL)
+          ? Response.json([...klines, [2, '1', '1', '1', 'abc']])
+          : Response.json(ticker),
+      ),
+    );
+    const body = (await (await get('SOLUSDT')).json()) as Record<string, unknown>;
+    expect('spark' in body).toBe(false);
   });
 
   it('rejects malformed pairs without calling Binance', async () => {
@@ -61,7 +94,7 @@ describe('GET /quote/:pair', () => {
     await get('SOLUSDT');
     clock = QUOTE_TTL_MS;
     await get('SOLUSDT');
-    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(fetcher).toHaveBeenCalledTimes(4);
   });
 
   it('answers 404 for a pair Binance does not know', async () => {
@@ -83,9 +116,18 @@ describe('GET /quote/:pair', () => {
   });
 
   it('rejects an empty or zero price as malformed', async () => {
-    fetcher.mockResolvedValueOnce(Response.json({ ...ticker, lastPrice: '' }));
-    fetcher.mockResolvedValueOnce(Response.json({ ...ticker, lastPrice: '0' }));
-    expect([(await get('SOLUSDT')).status, (await get('SOLUSDT')).status]).toEqual([502, 502]);
+    const withPrice = (lastPrice: string) =>
+      fetcher.mockImplementation((input) =>
+        Promise.resolve(
+          String(input).startsWith(BINANCE_KLINES_URL)
+            ? Response.json(klines)
+            : Response.json({ ...ticker, lastPrice }),
+        ),
+      );
+    withPrice('');
+    const empty = (await get('SOLUSDT')).status;
+    withPrice('0');
+    expect([empty, (await get('SOLUSDT')).status]).toEqual([502, 502]);
   });
 
   it('treats other Binance 400 errors as upstream failures', async () => {
