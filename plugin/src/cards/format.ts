@@ -107,7 +107,8 @@ export function formatCard(view: CardView): string {
   return screen(view.listening, position, body);
 }
 
-export function formatIdle(listening: boolean): string {
-  const hint = listening ? 'Listening for assets...' : 'Long press to listen';
+export function formatIdle(listening: boolean, mode: 'continuous' | 'on-demand' = 'continuous'): string {
+  const paused = mode === 'on-demand' ? 'Long press to listen for 10 s' : 'Long press to listen';
+  const hint = listening ? 'Listening for assets...' : paused;
   return screen(listening, '', ['Heads Up', hint]);
 }
