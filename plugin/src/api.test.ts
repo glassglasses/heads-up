@@ -69,6 +69,20 @@ describe('orders', () => {
     await expect(api.placeOrder(order)).rejects.toThrow('orders not set up on the backend');
   });
 
+  it('treats a 503 that is not the Worker refusal as pending', async () => {
+    const { api } = apiWith(new Response('<html>overloaded</html>', { status: 503 }));
+    await expect(api.placeOrder(order)).resolves.toEqual({ status: 'pending' });
+  });
+
+  it.each([
+    ['invalid_order', 400, 'order not accepted'],
+    ['unauthorized', 401, 'app not authorized'],
+    ['rate_limited', 429, 'too many requests, wait a minute'],
+  ])('maps the Worker refusal %s to a message', async (error, status, message) => {
+    const { api } = apiWith(Response.json({ error }, { status }));
+    await expect(api.placeOrder(order)).rejects.toThrow(message);
+  });
+
   it('treats a gateway error as pending', async () => {
     const { api } = apiWith(new Response('bad gateway', { status: 502 }));
     await expect(api.placeOrder(order)).resolves.toEqual({ status: 'pending' });

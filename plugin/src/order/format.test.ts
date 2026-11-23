@@ -30,6 +30,7 @@ describe('formatOrder', () => {
         quoteSpent: 50,
         partial: false,
       },
+      earlier: false,
     });
     expect(text).toContain('Filled 0.267123 SOL');
     expect(text).toContain('at 187.31 (testnet)');
@@ -41,8 +42,23 @@ describe('formatOrder', () => {
       kind: 'filled',
       card,
       fill: { pair: 'SOLUSDT', qty: 0.1, avgPrice: 200, quoteSpent: 20, partial: true },
+      earlier: false,
     });
     expect(text).toContain('Partially filled 0.1 SOL');
+  });
+
+  it('tells the user a card was already bought', () => {
+    const text = formatOrder({
+      kind: 'filled',
+      card,
+      fill: { pair: 'SOLUSDT', qty: 0.1, avgPrice: 200, quoteSpent: 20, partial: false },
+      earlier: true,
+    });
+    expect(text).toContain('Already bought on this card');
+  });
+
+  it('says no new order is sent while checking', () => {
+    expect(formatOrder({ kind: 'checking', card })).toContain('no new order is sent');
   });
 
   it('keeps every line within the width', () => {

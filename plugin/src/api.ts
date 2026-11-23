@@ -28,14 +28,31 @@ export interface Api {
 }
 
 const ORDER_STATUSES = new Set([200, 202, 409]);
-// 4xx and the Worker's 503 "not configured" are answered before any order is sent.
-const NOTHING_PLACED = /answered (4\d\d|503)/;
+// Only these Worker error bodies are sent before any order reaches Binance. A bare status
+// (for example a 503 from the platform) proves nothing and is treated as pending.
 const REFUSAL_MESSAGES: Record<string, string> = {
-  '400': 'order not accepted',
-  '401': 'app not authorized',
-  '429': 'too many orders, wait a minute',
-  '503': 'orders not set up on the backend',
+  invalid_order: 'order not accepted',
+  unauthorized: 'app not authorized',
+  order_rate_limited: 'too many orders, wait a minute',
+  rate_limited: 'too many requests, wait a minute',
+  orders_not_configured: 'orders not set up on the backend',
 };
+
+export class ApiError extends Error {
+  constructor(
+    path: string,
+    readonly status: number,
+    readonly body: unknown,
+  ) {
+    super(`${path} answered ${status}`);
+  }
+}
+
+function refusalMessage(err: unknown): string | null {
+  if (!(err instanceof ApiError) || typeof err.body !== 'object' || err.body === null) return null;
+  const code = (err.body as { error?: unknown }).error;
+  return typeof code === 'string' ? (REFUSAL_MESSAGES[code] ?? null) : null;
+}
 
 function toOrderResult(body: Record<string, unknown>): OrderResult {
   if (body.status === 'pending') return { status: 'pending' };
@@ -82,7 +99,9 @@ export function createApi(options: ApiOptions): Api {
       },
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
-    if (!accepted(res.status)) throw new Error(`${path} answered ${res.status}`);
+    if (!accepted(res.status)) {
+      throw new ApiError(path, res.status, await res.json().catch(() => null));
+    }
     const body: unknown = await res.json();
     if (typeof body !== 'object' || body === null) throw new Error(`${path} returned no object`);
     return body as Record<string, unknown>;
@@ -115,8 +134,8 @@ export function createApi(options: ApiOptions): Api {
         );
         return toOrderResult(body);
       } catch (err) {
-        const status = err instanceof Error ? err.message.match(NOTHING_PLACED)?.[1] : undefined;
-        if (status) throw new Error(REFUSAL_MESSAGES[status] ?? 'order not sent', { cause: err });
+        const refusal = refusalMessage(err);
+        if (refusal) throw new Error(refusal, { cause: err });
         return { status: 'pending' };
       }
     },

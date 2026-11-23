@@ -25,17 +25,20 @@ function body(view: OrderView): string[] {
       ];
     case 'submitting':
       return [`Placing testnet order for ${symbol}...`];
+    case 'checking':
+      return [`Checking the ${symbol} order status...`, 'no new order is sent'];
     case 'filled': {
       const { fill } = view;
       const verb = fill.partial ? 'Partially filled' : 'Filled';
       return [
+        ...(view.earlier ? ['Already bought on this card'] : []),
         `${verb} ${formatQty(fill.qty)} ${baseAsset(fill.pair)}`,
         `at ${formatPrice(fill.avgPrice) ?? '?'} (testnet)`,
         `spent ${fill.quoteSpent.toFixed(2)} USDT`,
       ];
     }
     case 'failed':
-      return ['Order failed (testnet)', view.reason, '', 'tap the card again to retry'];
+      return ['Order failed (testnet)', view.reason, '', 'tap to close, tap again to retry'];
     case 'unknown':
       return ['Order status unknown', 'check the testnet balance', 'on the phone before retrying'];
   }

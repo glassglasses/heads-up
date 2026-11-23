@@ -115,6 +115,7 @@ describe('createOrderFlow', () => {
     await settle();
     expect(placed).toEqual([{ cardId: 'c0ffee', attempt: 1, pair: 'SOLUSDT', quoteUsd: 50 }]);
     expect(kinds()).toEqual(['confirm', 'submitting', 'filled']);
+    expect(views.at(-1)).toMatchObject({ earlier: false });
   });
 
   it('does not let the confirm timeout fire after submitting', async () => {
@@ -178,6 +179,43 @@ describe('createOrderFlow', () => {
     placeResult = () => Promise.reject(new Error('/order answered 429'));
     await confirmAndSubmit();
     expect(views.at(-1)).toMatchObject({ kind: 'failed', reason: '/order answered 429' });
+  });
+
+  it('closes a result screen on tap so the next tap can retry', async () => {
+    placeResult = () => Promise.resolve({ status: 'failed', reason: 'no balance' });
+    await confirmAndSubmit();
+    flow.tap(card);
+    expect(flow.active()).toBe(false);
+    flow.tap(card);
+    expect(views.at(-1)?.kind).toBe('confirm');
+  });
+
+  it('shows the earlier fill instead of buying a card twice', async () => {
+    await confirmAndSubmit();
+    flow.cancel();
+    flow.tap(card);
+    expect(views.at(-1)).toMatchObject({ kind: 'filled', earlier: true });
+    flow.tap(card);
+    await settle();
+    expect(placed).toHaveLength(1);
+  });
+
+  it('shows a checking screen while polling', async () => {
+    placeResult = () => Promise.resolve({ status: 'pending' });
+    await confirmAndSubmit();
+    expect(views.at(-1)?.kind).toBe('checking');
+  });
+
+  it('retries with the next attempt after a poll reports failure', async () => {
+    placeResult = () => Promise.resolve({ status: 'pending' });
+    await confirmAndSubmit();
+    pollResult = () => Promise.resolve({ status: 'failed', reason: 'never reached Binance' });
+    timers.advance(POLL_INTERVAL_MS);
+    await settle();
+    flow.cancel();
+    placeResult = () => Promise.resolve({ status: 'filled', fill });
+    await confirmAndSubmit();
+    expect(placed.map((p) => p.attempt)).toEqual([1, 2]);
   });
 
   it('ignores cancel while the order is being placed', () => {
