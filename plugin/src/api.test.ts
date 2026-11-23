@@ -94,3 +94,22 @@ describe('orders', () => {
     expect(fetcher.mock.calls[0]?.[0]).toBe('https://w.example/order/abc-1?pair=SOLUSDT');
   });
 });
+
+describe('getWhy', () => {
+  const why = { symbol: 'NVDA', name: 'Nvidia', kind: 'stock' as const, changePercent: -4.123 };
+
+  it('asks the Worker with the asset and rounded change', async () => {
+    const { api, fetcher } = apiWith(
+      Response.json({ reason: 'Export rules', source: 'Reuters', kind: 'news' }),
+    );
+    await expect(api.getWhy(why)).resolves.toEqual({ reason: 'Export rules', kind: 'news' });
+    expect(fetcher.mock.calls[0]?.[0]).toBe(
+      'https://w.example/why?symbol=NVDA&name=Nvidia&kind=stock&change=-4.12',
+    );
+  });
+
+  it('rejects an unexpected answer', async () => {
+    const { api } = apiWith(Response.json({ reason: 42 }));
+    await expect(api.getWhy(why)).rejects.toThrow('invalid answer');
+  });
+});
