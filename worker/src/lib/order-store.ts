@@ -3,6 +3,7 @@ export interface Fill {
   qty: number;
   avgPrice: number;
   quoteSpent: number;
+  partial: boolean;
 }
 
 export type OrderRecord =

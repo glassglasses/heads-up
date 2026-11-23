@@ -11,7 +11,10 @@ export interface BinanceError {
   status: number;
   code: number | null;
   message: string;
+  uncertain: boolean;
 }
+
+const SERVER_ERROR = 500;
 
 export type BinanceResult<T> = { ok: true; data: T } | { ok: false; error: BinanceError };
 
@@ -47,19 +50,23 @@ export function createBinanceClient(
   const call = async <T>(url: string, init: RequestInit): Promise<BinanceResult<T>> => {
     try {
       const res = await fetcher(url, { ...init, signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
-      const body = (await res.json().catch(() => ({}))) as { code?: unknown; msg?: unknown };
-      if (res.ok) return { ok: true, data: body as T };
+      const body = (await res.json().catch(() => null)) as { code?: unknown; msg?: unknown } | null;
+      if (res.ok && body !== null && typeof body === 'object') return { ok: true, data: body as T };
       return {
         ok: false,
         error: {
           status: res.status,
-          code: typeof body.code === 'number' ? body.code : null,
-          message: typeof body.msg === 'string' ? body.msg : `HTTP ${res.status}`,
+          code: typeof body?.code === 'number' ? body.code : null,
+          message: typeof body?.msg === 'string' ? body.msg : `HTTP ${res.status}`,
+          uncertain: res.ok || res.status >= SERVER_ERROR,
         },
       };
     } catch (err) {
       const name = err instanceof Error ? err.name : 'unknown';
-      return { ok: false, error: { status: 0, code: null, message: `network ${name}` } };
+      return {
+        ok: false,
+        error: { status: 0, code: null, message: `network ${name}`, uncertain: true },
+      };
     }
   };
 

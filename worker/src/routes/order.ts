@@ -1,7 +1,12 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import { RECV_WINDOW_MS, createBinanceClient, type BinanceClient } from '../lib/binance';
-import { createMemoryOrderStore, type Fill, type OrderStore } from '../lib/order-store';
+import {
+  createMemoryOrderStore,
+  type Fill,
+  type OrderRecord,
+  type OrderStore,
+} from '../lib/order-store';
 
 export const MIN_ORDER_USD = 5;
 export const MAX_ORDER_USD = 100;
@@ -10,8 +15,16 @@ export const SETTLE_MARGIN_MS = 2_000;
 const MINUTE_MS = 60_000;
 const MAX_ATTEMPT = 9;
 const CARD_ID = /^[A-Za-z0-9_]{1,32}$/;
+const CLIENT_ORDER_ID = /^[A-Za-z0-9_]{1,32}-[1-9]$/;
 const PAIR = /^[A-Z0-9]{2,20}USDT$/;
 const BINANCE_UNKNOWN_ORDER = -2013;
+const TERMINAL_STATUSES = new Set([
+  'FILLED',
+  'CANCELED',
+  'REJECTED',
+  'EXPIRED',
+  'EXPIRED_IN_MATCH',
+]);
 
 interface OrderRequest {
   cardId: string;
@@ -31,6 +44,13 @@ interface BinanceBalance {
   free?: unknown;
 }
 
+type Outcome = OrderRecord | { state: 'unknown' };
+
+interface Reply {
+  status: 200 | 202 | 409 | 429;
+  body: Record<string, unknown>;
+}
+
 function parseRequest(body: unknown): OrderRequest | null {
   if (typeof body !== 'object' || body === null) return null;
   const { cardId, attempt, pair, quoteUsd } = body as Record<string, unknown>;
@@ -45,11 +65,32 @@ function parseRequest(body: unknown): OrderRequest | null {
   return { cardId, attempt: attempt as number, pair, quoteUsd };
 }
 
-function toFill(pair: string, order: BinanceOrder): Fill | null {
+export function classify(pair: string, order: BinanceOrder): Outcome {
+  const status = typeof order.status === 'string' ? order.status : '';
+  if (!TERMINAL_STATUSES.has(status)) return { state: 'unknown' };
   const qty = Number(order.executedQty);
   const quoteSpent = Number(order.cummulativeQuoteQty);
-  if (order.status !== 'FILLED' || !(qty > 0) || !(quoteSpent > 0)) return null;
-  return { pair, qty, quoteSpent, avgPrice: quoteSpent / qty };
+  if (qty > 0 && quoteSpent > 0) {
+    const fill: Fill = {
+      pair,
+      qty,
+      quoteSpent,
+      avgPrice: quoteSpent / qty,
+      partial: status !== 'FILLED',
+    };
+    return { state: 'filled', fill };
+  }
+  if (status === 'FILLED') return { state: 'unknown' };
+  return { state: 'failed', reason: `order ${status.toLowerCase()}` };
+}
+
+function reply(outcome: Outcome): Reply {
+  if (outcome.state === 'filled')
+    return { status: 200, body: { status: 'filled', ...outcome.fill } };
+  if (outcome.state === 'failed') {
+    return { status: 409, body: { status: 'failed', reason: outcome.reason } };
+  }
+  return { status: 202, body: { status: 'pending' } };
 }
 
 export interface OrderRouteOptions {
@@ -60,6 +101,7 @@ export interface OrderRouteOptions {
 
 export function orderRoutes(options: OrderRouteOptions) {
   const store = options.store ?? createMemoryOrderStore();
+  const inFlight = new Map<string, Promise<Reply>>();
   let windowStart = 0;
   let ordersInWindow = 0;
   const route = new Hono<AppEnv>();
@@ -84,25 +126,54 @@ export function orderRoutes(options: OrderRouteOptions) {
     return true;
   };
 
-  const settlePending = async (client: BinanceClient, id: string, pair: string, sentAt: number) => {
-    const lookup = await client.signed<BinanceOrder>('GET', '/api/v3/order', {
+  const remember = async (id: string, outcome: Outcome) => {
+    if (outcome.state !== 'unknown') await store.put(id, outcome);
+    return outcome;
+  };
+
+  const lookup = async (client: BinanceClient, id: string, pair: string) => {
+    const found = await client.signed<BinanceOrder>('GET', '/api/v3/order', {
       symbol: pair,
       origClientOrderId: id,
     });
-    if (lookup.ok) {
-      const fill = toFill(pair, lookup.data);
-      const record = fill
-        ? ({ state: 'filled', fill } as const)
-        : ({ state: 'failed', reason: `order ${String(lookup.data.status)}` } as const);
-      await store.put(id, record);
-      return record;
-    }
-    if (lookup.error.code !== BINANCE_UNKNOWN_ORDER) return null;
+    if (found.ok) return classify(pair, found.data);
+    if (found.error.code === BINANCE_UNKNOWN_ORDER) return 'not_found' as const;
+    return { state: 'unknown' } as const;
+  };
+
+  const settle = async (client: BinanceClient, id: string, pair: string): Promise<Outcome> => {
+    const record = await store.get(id);
+    if (record && record.state !== 'pending') return record;
+    const found = await lookup(client, id, pair);
+    if (found !== 'not_found') return remember(id, found);
+    if (record?.state !== 'pending') return { state: 'unknown' };
     const serverTime = await client.serverTime();
-    if (serverTime < sentAt + RECV_WINDOW_MS + SETTLE_MARGIN_MS) return null;
-    const record = { state: 'failed', reason: 'order never reached Binance' } as const;
-    await store.put(id, record);
-    return record;
+    if (serverTime < record.sentAt + RECV_WINDOW_MS + SETTLE_MARGIN_MS) return { state: 'unknown' };
+    return remember(id, { state: 'failed', reason: 'order never reached Binance' });
+  };
+
+  const place = async (
+    client: BinanceClient,
+    id: string,
+    request: OrderRequest,
+  ): Promise<Reply> => {
+    const record = await store.get(id);
+    if (record) return reply(await settle(client, id, request.pair).catch(() => record));
+    const existing = await lookup(client, id, request.pair);
+    if (existing !== 'not_found') return reply(await remember(id, existing));
+    if (!takeOrderSlot()) return { status: 429, body: { error: 'order_rate_limited' } };
+    await store.put(id, { state: 'pending', sentAt: options.now(), pair: request.pair });
+    const placed = await client.signed<BinanceOrder>('POST', '/api/v3/order', {
+      symbol: request.pair,
+      side: 'BUY',
+      type: 'MARKET',
+      quoteOrderQty: request.quoteUsd.toFixed(2),
+      newClientOrderId: id,
+      newOrderRespType: 'FULL',
+    });
+    if (placed.ok) return reply(await remember(id, classify(request.pair, placed.data)));
+    if (placed.error.uncertain) return reply({ state: 'unknown' });
+    return reply(await remember(id, { state: 'failed', reason: placed.error.message }));
   };
 
   route.post('/order', async (c) => {
@@ -112,48 +183,29 @@ export function orderRoutes(options: OrderRouteOptions) {
     const request = parseRequest(await c.req.json().catch(() => null));
     if (!request) return c.json({ error: 'invalid_order' }, 400);
     const id = `${request.cardId}-${request.attempt}`;
+    let pending = inFlight.get(id);
+    if (!pending) {
+      pending = place(client, id, request)
+        .catch((): Reply => ({ status: 202, body: { status: 'pending' } }))
+        .finally(() => inFlight.delete(id));
+      inFlight.set(id, pending);
+    }
+    const result = await pending;
+    return c.json(result.body, result.status);
+  });
 
-    const existing = await store.get(id);
-    if (existing?.state === 'filled') return c.json({ status: 'filled', ...existing.fill });
-    if (existing?.state === 'failed') {
-      return c.json({ status: 'failed', reason: existing.reason }, 409);
-    }
-    if (existing?.state === 'pending') {
-      const settled = await settlePending(client, id, existing.pair, existing.sentAt).catch(
-        () => null,
-      );
-      if (!settled) return c.json({ status: 'pending' }, 202);
-      return settled.state === 'filled'
-        ? c.json({ status: 'filled', ...settled.fill })
-        : c.json({ status: 'failed', reason: settled.reason }, 409);
-    }
-
-    if (!takeOrderSlot()) return c.json({ error: 'order_rate_limited' }, 429);
-    const sentAt = options.now();
-    await store.put(id, { state: 'pending', sentAt, pair: request.pair });
-    const placed = await client.signed<BinanceOrder>('POST', '/api/v3/order', {
-      symbol: request.pair,
-      side: 'BUY',
-      type: 'MARKET',
-      quoteOrderQty: request.quoteUsd.toFixed(2),
-      newClientOrderId: id,
-      newOrderRespType: 'FULL',
-    });
-    if (!placed.ok) {
-      if (placed.error.status === 0 || placed.error.status >= 500) {
-        return c.json({ status: 'pending' }, 202);
-      }
-      await store.put(id, { state: 'failed', reason: placed.error.message });
-      return c.json({ status: 'failed', reason: placed.error.message }, 409);
-    }
-    const fill = toFill(request.pair, placed.data);
-    if (!fill) {
-      const reason = `order ${String(placed.data.status)}`;
-      await store.put(id, { state: 'failed', reason });
-      return c.json({ status: 'failed', reason }, 409);
-    }
-    await store.put(id, { state: 'filled', fill });
-    return c.json({ status: 'filled', ...fill });
+  route.get('/order/:id', async (c) => {
+    c.header('cache-control', 'no-store');
+    const client = clientFor(c.env);
+    if (!client) return c.json({ error: 'orders_not_configured' }, 503);
+    const id = c.req.param('id');
+    const pair = c.req.query('pair') ?? '';
+    if (!CLIENT_ORDER_ID.test(id) || !PAIR.test(pair))
+      return c.json({ error: 'invalid_order' }, 400);
+    const result = reply(
+      await settle(client, id, pair).catch((): Outcome => ({ state: 'unknown' })),
+    );
+    return c.json(result.body, result.status);
   });
 
   route.get('/account', async (c) => {
@@ -165,7 +217,8 @@ export function orderRoutes(options: OrderRouteOptions) {
     });
     if (!result.ok) return c.json({ error: 'account_upstream' }, 502);
     const balances = (result.data.balances ?? [])
-      .map((b) => ({ asset: String(b.asset), free: Number(b.free) }))
+      .filter((b) => typeof b.asset === 'string')
+      .map((b) => ({ asset: b.asset as string, free: Number(b.free) }))
       .filter((b) => b.free > 0);
     return c.json({ balances });
   });
