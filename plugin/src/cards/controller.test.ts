@@ -166,6 +166,15 @@ describe('createCardController', () => {
     expect(cards.current()?.symbol).toBe('ETH');
   });
 
+  it('dispose stops the hide timer and drops the queue', () => {
+    const cards = make();
+    cards.offer(asset('BTC'));
+    cards.offer(asset('ETH'));
+    cards.dispose();
+    timers.advance(CARD_VISIBLE_MS * 2);
+    expect(shown).toEqual(['BTC']);
+  });
+
   it('keeps a bounded most-recent-first history', () => {
     const cards = make();
     for (let i = 0; i < MAX_HISTORY + 5; i++) {

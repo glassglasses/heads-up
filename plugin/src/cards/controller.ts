@@ -29,6 +29,7 @@ export interface CardController {
   dismiss(): void;
   hold(): void;
   release(): void;
+  dispose(): void;
 }
 
 export const CARD_VISIBLE_MS = 10_000;
@@ -122,6 +123,10 @@ export function createCardController(options: CardControllerOptions): CardContro
       if (!held) return;
       held = false;
       if (current) armHideTimer();
+    },
+    dispose() {
+      clearHideTimer();
+      queue.length = 0;
     },
   };
 }

@@ -1,35 +1,93 @@
-import { waitForEvenAppBridge } from '@evenrealities/even_hub_sdk';
-import { createDisplay } from './display';
-import { gestureOf } from './input';
-import { mountPhoneScreen } from './phone';
+import { createMatcher, lexicon } from '@heads-up/detector';
+import { AudioInputSource, waitForEvenAppBridge } from '@evenrealities/even_hub_sdk';
+import { createApi } from './api.ts';
+import { createHeadsUp } from './app/heads-up.ts';
+import { formatIdle } from './cards/format.ts';
+import { readConfig } from './config.ts';
+import { demoRequested, playDemo } from './demo.ts';
+import { createDisplay } from './display.ts';
+import { gestureOf } from './input.ts';
+import { mountPhoneScreen } from './phone.ts';
+import { createDeepgramStt } from './stt/deepgram.ts';
+import type { SttProvider } from './stt/provider.ts';
+import { createScriptedStt } from './stt/scripted.ts';
 
 const EXIT_WITH_CONFIRMATION = 1;
-const IDLE_TEXT = 'Heads Up\n\nTap, swipe or long press to test input.\nDouble tap to exit.';
+const TRANSCRIPT_KEEP_CHARS = 2_000;
+const ERROR_CHARS = 120;
 
+const config = readConfig(import.meta.env);
 const root = document.querySelector<HTMLElement>('#app');
 if (!root) throw new Error('#app not found');
-const phone = mountPhoneScreen(root);
+const phone = mountPhoneScreen(root, { scripted: config.sttMode === 'scripted' });
 
-try {
+async function main() {
+  if (!config.apiBaseUrl || !config.appKey) {
+    throw new Error('VITE_API_BASE_URL and VITE_APP_KEY must be set at build time');
+  }
   const bridge = await waitForEvenAppBridge();
-  const display = await createDisplay(bridge, IDLE_TEXT);
-  phone.setStatus('ready', 'Connected');
+  const display = await createDisplay(bridge, formatIdle(false));
+  const api = createApi({ baseUrl: config.apiBaseUrl, appKey: config.appKey });
+  const keyterms = lexicon.map((asset) => asset.name);
+
+  const scripted = config.sttMode === 'scripted' ? createScriptedStt() : null;
+  const stt: SttProvider =
+    scripted ?? createDeepgramStt({ getToken: () => api.getSttToken(), keyterms });
+  if (scripted) phone.onSay((text) => scripted.say(text));
+
+  let finalText = '';
+  const app = createHeadsUp({
+    display,
+    stt,
+    matcher: createMatcher([...lexicon]),
+    api,
+    setMic: (on) =>
+      config.sttMode === 'deepgram'
+        ? bridge.audioControl(on, AudioInputSource.Glasses)
+        : Promise.resolve(true),
+    onListeningChange: (on) =>
+      phone.setStatus(on ? 'listening' : 'paused', on ? 'Listening' : 'Paused'),
+    onTranscript: (segment) => {
+      if (segment.isFinal) {
+        finalText = `${finalText} ${segment.text}`.slice(-TRANSCRIPT_KEEP_CHARS);
+        phone.setTranscript(finalText, '');
+      } else {
+        phone.setTranscript(finalText, segment.text);
+      }
+    },
+    onError: (err) => phone.setStatus('error', err.message),
+  });
 
   const unsubscribe = bridge.onEvenHubEvent((event) => {
+    const pcm = event.audioEvent?.audioPcm;
+    if (pcm) app.sendPcm(pcm);
     const gesture = gestureOf(event);
     if (!gesture) return;
-    if (gesture === 'exit') {
-      unsubscribe();
-      return;
-    }
     if (gesture === 'double-tap') {
       void bridge.shutDownPageContainer(EXIT_WITH_CONFIRMATION);
       return;
     }
-    phone.setLastGesture(gesture);
-    display.show(`Heads Up\n\nLast gesture: ${gesture}\nDouble tap to exit.`);
+    if (gesture === 'exit') {
+      app.stop();
+      unsubscribe();
+      return;
+    }
+    app.handleGesture(gesture);
   });
-} catch (err) {
-  phone.setStatus('error', err instanceof Error ? err.message : String(err));
-  throw err;
+
+  try {
+    await app.start();
+    if (scripted && demoRequested(window.location.search)) playDemo((text) => scripted.say(text));
+  } catch (err) {
+    unsubscribe();
+    app.stop();
+    const message = err instanceof Error ? err.message : String(err);
+    display.show(`Heads Up\n\nCould not start:\n${message.slice(0, ERROR_CHARS)}`);
+    throw err;
+  }
 }
+
+main().catch((err: unknown) => {
+  phone.setStatus('error', err instanceof Error ? err.message : String(err));
+  console.error(err);
+});

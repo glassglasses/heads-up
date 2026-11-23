@@ -1,0 +1,174 @@
+import type { Detection, Matcher } from '@heads-up/detector';
+import type { Api } from '../api.ts';
+import {
+  createCardController,
+  type Card,
+  type CardController,
+  type CardTimers,
+} from '../cards/controller.ts';
+import { formatCard, formatIdle, type QuoteState } from '../cards/format.ts';
+import { createHistoryCursor } from '../cards/history-cursor.ts';
+import type { Gesture } from '../input.ts';
+import type { SttProvider, TranscriptSegment } from '../stt/provider.ts';
+
+export interface HeadsUpDeps {
+  display: { show(text: string): void };
+  stt: SttProvider;
+  matcher: Matcher;
+  api: Pick<Api, 'getQuote'>;
+  setMic(on: boolean): Promise<boolean>;
+  onListeningChange?(listening: boolean): void;
+  onTranscript?(segment: TranscriptSegment): void;
+  onError?(error: Error): void;
+  now?: () => number;
+  timers?: CardTimers;
+  newId?: () => string;
+}
+
+export interface HeadsUp {
+  start(): Promise<void>;
+  stop(): void;
+  sendPcm(chunk: Uint8Array): void;
+  handleGesture(gesture: Gesture): void;
+  isListening(): boolean;
+  cards: CardController;
+}
+
+const asError = (err: unknown) => (err instanceof Error ? err : new Error(String(err)));
+
+export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
+  const quotes = new Map<string, QuoteState>();
+  const cursor = createHistoryCursor();
+  let previousInterim = new Set<string>();
+  let listening = false;
+  let toggling = false;
+  let stopped = false;
+
+  const render = () => {
+    if (stopped) return;
+    const history = cards.history();
+    const index = cursor.position(history.length);
+    const card = index === null ? cards.current() : history[index];
+    if (!card) {
+      deps.display.show(formatIdle(listening));
+      return;
+    }
+    deps.display.show(
+      formatCard({
+        asset: card,
+        quote: quotes.get(card.id) ?? { status: 'loading' },
+        listening,
+        ...(index === null ? {} : { position: { index: index + 1, total: history.length } }),
+      }),
+    );
+  };
+
+  const pruneQuotes = () => {
+    const kept = new Set(cards.history().map((c) => c.id));
+    for (const id of quotes.keys()) if (!kept.has(id)) quotes.delete(id);
+  };
+
+  const loadQuote = (card: Card) => {
+    quotes.set(card.id, { status: 'loading' });
+    pruneQuotes();
+    deps.api
+      .getQuote(card.pair)
+      .then((quote) => quotes.set(card.id, { status: 'ready', quote }))
+      .catch((err: unknown) => {
+        quotes.set(card.id, { status: 'error' });
+        deps.onError?.(asError(err));
+      })
+      .finally(render);
+  };
+
+  const cards = createCardController({
+    onChange: (card) => {
+      if (stopped) return;
+      if (card) {
+        cursor.reset();
+        loadQuote(card);
+      }
+      render();
+    },
+    ...(deps.now ? { now: deps.now } : {}),
+    ...(deps.timers ? { timers: deps.timers } : {}),
+    ...(deps.newId ? { newId: deps.newId } : {}),
+  });
+
+  const offer = (detections: Detection[]) => {
+    for (const d of detections) {
+      cards.offer({ symbol: d.symbol, pair: d.pair, name: d.name, kind: d.kind });
+    }
+  };
+
+  const onSegment = (segment: TranscriptSegment) => {
+    if (stopped || !listening) return;
+    deps.onTranscript?.(segment);
+    const detections = deps.matcher.match(segment.text);
+    if (segment.isFinal) {
+      previousInterim = new Set();
+      offer(detections);
+      return;
+    }
+    const current = new Set(detections.map((d) => d.symbol));
+    offer(detections.filter((d) => previousInterim.has(d.symbol)));
+    previousInterim = current;
+  };
+
+  const setListening = async (on: boolean) => {
+    if (toggling || stopped || on === listening) return;
+    toggling = true;
+    try {
+      const ok = await deps.setMic(on);
+      if (stopped) {
+        if (ok && on) await deps.setMic(false);
+        return;
+      }
+      if (!ok) throw new Error(`microphone refused to turn ${on ? 'on' : 'off'}`);
+      listening = on;
+      previousInterim = new Set();
+      deps.onListeningChange?.(on);
+      render();
+    } catch (err) {
+      deps.onError?.(asError(err));
+    } finally {
+      toggling = false;
+    }
+  };
+
+  return {
+    cards,
+    isListening: () => listening,
+    async start() {
+      render();
+      await deps.stt.start({ onSegment, onError: (err) => deps.onError?.(err) });
+      await setListening(true);
+    },
+    stop() {
+      if (stopped) return;
+      const wasListening = listening;
+      stopped = true;
+      listening = false;
+      cards.dispose();
+      deps.stt.stop();
+      if (wasListening)
+        void deps.setMic(false).catch((err: unknown) => deps.onError?.(asError(err)));
+    },
+    sendPcm(chunk) {
+      if (listening && !stopped) deps.stt.sendPcm(chunk);
+    },
+    handleGesture(gesture) {
+      if (stopped) return;
+      const total = cards.history().length;
+      if (gesture === 'swipe-down') {
+        cursor.older(total);
+        render();
+      } else if (gesture === 'swipe-up') {
+        cursor.newer(total);
+        render();
+      } else if (gesture === 'long-press') {
+        void setListening(!listening);
+      }
+    },
+  };
+}

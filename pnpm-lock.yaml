@@ -195,6 +195,9 @@ importers:
       '@evenrealities/even_hub_sdk':
         specifier: 0.0.16
         version: 0.0.16
+      '@heads-up/detector':
+        specifier: workspace:*
+        version: link:../packages/detector
     devDependencies:
       '@evenrealities/evenhub-cli':
         specifier: ^0.2.0
