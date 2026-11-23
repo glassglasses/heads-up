@@ -133,7 +133,7 @@ Gap: no study found gives a verified acceptable latency for a glasses card durin
 
 ### 4.3 Out of scope
 
-Real-money orders, holding user funds, wallets, background alerts (impossible: foreground-only [D1][H1]), non-English detection, speaker identification, per-user exchange login.
+Real-money orders, holding user funds, wallets, background alerts (impossible: foreground-only [D1][H1]), non-English detection, speaker identification (naming who spoke), per-user exchange login.
 
 ## 5. Platform constraints (Even Hub SDK) [D1][D2][D3][H1]
 
@@ -155,20 +155,25 @@ Real-money orders, holding user funds, wallets, background alerts (impossible: f
 ### 6.2 Order flow (write)
 
 1. Tap on a card opens the confirm screen with the default amount (setting, default $50).
-2. Tap confirms. Swipe up or down cancels. No input for 8 s cancels.
-3. The Worker places a MARKET order on Binance Spot Testnet with `quoteOrderQty`. Binance only enforces `newClientOrderId` uniqueness among open orders, and a filled MARKET order frees the id [D8], so idempotency is enforced in the Worker: the card id is recorded in KV before the order is sent and a second confirm for the same card is refused. On a timeout the Worker looks the order up by `origClientOrderId` instead of resending.
+2. Tap confirms. Swipe up or down, or a long press, cancels. No input for 8 s cancels. The plugin sends at most one order request per confirm screen.
+3. The Worker places a MARKET order on Binance Spot Testnet with `quoteOrderQty`. Binance only enforces `newClientOrderId` uniqueness among open orders, and a filled MARKET order frees the id [D7], so idempotency is enforced in the Worker, keyed by card id. The card id (at most 36 characters of `[A-Za-z0-9_-]`, a limit stated in the FIX docs and assumed for REST) doubles as `newClientOrderId`.
+   - State per card in KV: `pending` (written before the call), then `filled` or `failed`.
+   - A confirm for a card already `filled` returns the stored result. A confirm for a card in `pending` does not resend: the Worker queries `GET /api/v3/order?origClientOrderId=<card id>` and settles the state from Binance's answer. That also covers a Worker that died between the KV write and the order call.
+   - KV is eventually consistent and has no compare-and-set, so two confirms arriving within the same instant could both pass. The plugin-side guard (one request per confirm screen) is the primary protection; a Durable Object lock is the upgrade if time allows.
 4. The glasses show "Filled 0.267 SOL at 187.31 (testnet)" or the error in plain words.
 - The confirm screen always says "testnet". No order is ever placed without an explicit confirm tap.
 
 ### 6.3 Gestures
 
-Double tap is reserved by the platform template for exiting the app (with a system confirmation) so the user can always leave [G1]. It is never used for app actions.
+Double tap is reserved for exiting the app: the official template routes it to `shutDownPageContainer(1)`, which shows a system exit confirmation, so the user can always leave (`asr/src/main.ts` in [G1]). It is never used for app actions. The contextual menu is opened by the system, not by the app: the OS claims tap-then-long-press for it when the page declares a `menuObject` [D2].
 
 | Context | Tap | Swipe up / down | Long press | Double tap |
 |---|---|---|---|---|
 | Idle | - | history | listen 10 s (on-demand mode) | exit |
 | Card | open order confirm | history | listen 10 s | exit |
 | Confirm | confirm | cancel | cancel | exit |
+
+The contextual menu (system gesture, see above) carries the secondary actions from section 4.2: amount choice and Telegram share.
 
 ## 7. Architecture and technical choices
 
@@ -201,11 +206,11 @@ Double tap is reserved by the platform template for exiting the app (with a syst
 
 **Choice: Deepgram Nova-3 streaming over WebSocket, behind an `SttProvider` interface that allows switching to Soniox.**
 
-- **Keyterm prompting** (Nova-3 only): up to 100 terms per request [D4]. We inject hard asset names ("Hyperliquid", "Solana", "Chainlink"). This directly addresses ASR mangling entity names [P10].
+- **Keyterm prompting** (Nova-3 only): up to 100 terms and 500 tokens per request; the token limit binds first for long names [D4]. We send at most 100 asset names, most of them one or two tokens. We inject hard asset names ("Hyperliquid", "Solana", "Chainlink"). This directly addresses ASR mangling entity names [P10].
 - **Latency**: lowest median of the three (247 ms vs 260 ms for Soniox and 282 ms for AssemblyAI) in the Pipecat benchmark [D5]. Differences are small and Soniox had the lower error rate in the same benchmark, hence the interface to compare on our own audio.
-- **Key**: the plugin never holds the key. The Worker mints a temporary token with `POST /v1/auth/grant` (default TTL 30 s, only needs to be valid at connect time) and returns it from `/stt-token`; the plugin opens the WebSocket directly to Deepgram, with no audio relay through the backend [D9]. Browsers cannot set headers on a WebSocket, so auth goes through the `Sec-WebSocket-Protocol` subprotocol [D10]. The documented form is `['token', <api key>]`; passing the temporary JWT as `['bearer', <jwt>]` is **not confirmed** and is tested first in M1. Fallback: WebSocket relay through the Worker.
-- **Stream parameters**: `model=nova-3`, `encoding=linear16`, `sample_rate=16000`, `channels=1`, `interim_results=true`, `smart_format=true`, `utterance_end_ms=1000`, `vad_events=true`, one `keyterm` per asset name (500 tokens max) [D4], and `mip_opt_out=true` so audio is not kept for model improvement [D11].
-- **Keep-alive**: a `{"type":"KeepAlive"}` text frame every 3 to 5 s while the mic is paused, since Deepgram closes a socket idle for 10 s [D12].
+- **Key**: the plugin never holds the key. The Worker mints a temporary token with `POST /v1/auth/grant` (default TTL 30 s, only needs to be valid at connect time) and returns it from `/stt-token`; the plugin opens the WebSocket directly to Deepgram, with no audio relay through the backend [D8]. Browsers cannot set headers on a WebSocket, so auth goes through the `Sec-WebSocket-Protocol` subprotocol [D9]. The documented form is `['token', <api key>]`; passing the temporary JWT as `['bearer', <jwt>]` is **not confirmed** and is tested first in M1. Fallback: WebSocket relay through the Worker.
+- **Stream parameters**: `model=nova-3`, `encoding=linear16`, `sample_rate=16000`, `channels=1`, `interim_results=true`, `smart_format=true`, `utterance_end_ms=1000`, `vad_events=true` [D16], one `keyterm` per asset name [D4], and `mip_opt_out=true` so audio is not kept for model improvement [D10].
+- **Keep-alive**: a `{"type":"KeepAlive"}` text frame every 3 to 5 s while the mic is paused, since Deepgram closes a socket idle for 10 s [D11].
 - The SDK's PCM is already in the expected format (linear16, 16 kHz, mono), no conversion.
 
 ### 7.4 Asset detection
@@ -233,9 +238,9 @@ Measurement: an annotated transcript set (`fixtures/`) with trap sentences ("one
 | Balance and position | Spot Testnet `GET /api/v3/account` | Signed. |
 
 - Testnet prices can differ from mainnet. The fill screen shows the testnet fill price, labelled "testnet".
-- Spot Testnet base URL `https://testnet.binance.vision/api`. Keys are created on that site with a GitHub login; trading must be enabled on the key. Requests are signed with HMAC-SHA256 over the query string and the key goes in `X-MBX-APIKEY` [D8].
-- Testnet balances are reset roughly monthly without notice [D13]. The app reads balances from `/account` and never assumes a starting amount.
-- **Open risk**: Binance answers HTTP 451 to restricted regions, and the Worker's egress location is not guaranteed. To test on the first deploy. Fallback for market data: the plugin calls `data-api.binance.vision` directly, which answered with `access-control-allow-origin: *` in a local test.
+- From the docs, not yet tested live: Spot Testnet base URL `https://testnet.binance.vision/api`; keys created on that site with a GitHub login, with trading enabled on the key; MARKET BUY with `quoteOrderQty`; requests signed with HMAC-SHA256 over the query string, key in `X-MBX-APIKEY` [D7].
+- Testnet balances are reset roughly monthly without notice [D12]. The app reads balances from `/account` and never assumes a starting amount.
+- **Open risk**: Binance API users report HTTP 451 responses from restricted regions [D14], and the Worker's egress location is not guaranteed. To test on the first deploy. Fallback for market data: the plugin calls `data-api.binance.vision` directly (the market-data-only host in [D15]), which answered with `access-control-allow-origin: *` in a local test on 2026-11-23 (observation, not documented).
 - Per-user keys: out of scope. A pairing code flow (as suggested in [H1]) is listed as future work.
 
 ### 7.6 "Why" explanation
@@ -270,8 +275,8 @@ Internal targets (see the gap in 3.2), measured at each milestone and recorded i
 - **Two listening modes**: continuous (default for the demo) and on demand (long press opens a 10 s window). Chosen on the phone and shown on the glasses.
 - **Visible state**: a listening marker on the glasses and the phone whenever audio is sent.
 - **Nothing stored**: audio streams straight to the STT provider and is never written. Transcripts live in memory only for the detection window and are never sent to our backend. Only detected asset symbols reach the Worker.
-- **STT provider retention**: requests use `mip_opt_out=true`, so Deepgram keeps the audio only as long as needed to process it [D11].
-- **Speaker role**: SDK 0.0.16 tags each audio frame with `speakerRole` (self, other, unknown) and a direction. A "my voice only" mode could drop other speakers' audio before it leaves the phone. To evaluate in M1 (accuracy undocumented).
+- **STT provider retention**: requests use `mip_opt_out=true`, which excludes the audio from Deepgram's Model Improvement Program [D10]. Deepgram's general retention period is not established yet (to verify before submission and state in the README).
+- **Speaker role**: the SDK 0.0.16 type declarations give each audio frame a `speakerRole` (self, other, unknown), described as an app-side algorithm result, and a raw `direction` tag [D13]. A "my voice only" mode could drop audio tagged `other` before it leaves the phone. This is filtering by a classifier, not speaker identification (nobody is named). Accuracy is undocumented; to evaluate in M1.
 
 ### 7.11 Tooling and quality
 
@@ -367,12 +372,16 @@ Stretch after M6, in order: position and PnL on the card, amount selection, Tele
 - [D4] Deepgram streaming API reference (keyterm prompting). https://developers.deepgram.com/reference/streaming
 - [D5] "Pipecat benchmarked 23 real-time STT models for voice agents: there isn't one winner." HackerNoon. https://hackernoon.com/pipecat-benchmarked-23-real-time-stt-models-for-voice-agents-there-isnt-one-winner
 - [D6] Finnhub pricing. https://finnhub.io/pricing
-- [D8] Binance Spot Testnet REST API: general information and trading endpoints. https://developers.binance.com/docs/binance-spot-api-docs/testnet/rest-api/general-api-information, https://developers.binance.com/docs/binance-spot-api-docs/testnet/rest-api/trading-endpoints
-- [D9] Deepgram, token-based authentication and `/v1/auth/grant`. https://developers.deepgram.com/guides/fundamentals/token-based-authentication, https://developers.deepgram.com/reference/auth/tokens/grant
-- [D10] Deepgram, using the Sec-WebSocket-Protocol. https://developers.deepgram.com/docs/using-the-sec-websocket-protocol
-- [D11] Deepgram Model Improvement Program and `mip_opt_out`. https://developers.deepgram.com/docs/the-deepgram-model-improvement-partnership-program
-- [D12] Deepgram, audio keep-alive. https://developers.deepgram.com/docs/audio-keep-alive
-- [D13] Binance Spot Testnet changelog (balance resets). https://developers.binance.com/docs/binance-spot-api-docs/testnet/CHANGELOG
+- [D7] Binance Spot Testnet REST API: general information and trading endpoints. https://developers.binance.com/docs/binance-spot-api-docs/testnet/rest-api/general-api-information, https://developers.binance.com/docs/binance-spot-api-docs/testnet/rest-api/trading-endpoints
+- [D8] Deepgram, token-based authentication and `/v1/auth/grant`. https://developers.deepgram.com/guides/fundamentals/token-based-authentication, https://developers.deepgram.com/reference/auth/tokens/grant
+- [D9] Deepgram, using the Sec-WebSocket-Protocol. https://developers.deepgram.com/docs/using-the-sec-websocket-protocol
+- [D10] Deepgram Model Improvement Program and `mip_opt_out`. https://developers.deepgram.com/docs/the-deepgram-model-improvement-partnership-program
+- [D11] Deepgram, audio keep-alive. https://developers.deepgram.com/docs/audio-keep-alive
+- [D12] Binance Spot Testnet changelog (balance resets). https://developers.binance.com/docs/binance-spot-api-docs/testnet/CHANGELOG
+- [D13] `@evenrealities/even_hub_sdk` 0.0.16 type declarations (`AudioEvent.speakerRole`, `direction`), `dist/index.d.ts`. https://www.npmjs.com/package/@evenrealities/even_hub_sdk
+- [D14] Binance developer community, "API error 451: unavailable for legal reasons" (user reports, not official policy). https://dev.binance.vision/t/api-error-451-unavailable-for-legal-reasons/13828
+- [D15] Binance, market-data-only endpoints (`data-api.binance.vision`). https://developers.binance.com/docs/binance-spot-api-docs/faqs/market_data_only
+- [D16] Deepgram, live streaming API reference. https://developers.deepgram.com/reference/speech-to-text/listen-streaming
 
 ### Hackathon
 
