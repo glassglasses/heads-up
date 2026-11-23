@@ -67,12 +67,13 @@ export function formatQty(qty: number): string {
 function holdingLine(view: CardView): string | null {
   if (!view.holding || view.quote.status !== 'ready') return null;
   const { qty, avgPrice } = view.holding;
+  const shownQty = formatQty(qty);
+  if (shownQty === '0') return null;
   const pnl = Number((qty * (view.quote.quote.price - avgPrice)).toFixed(USD_DECIMALS));
   const sign = pnl > 0 ? '+' : pnl < 0 ? '-' : '';
   const amount = Math.abs(pnl).toFixed(USD_DECIMALS);
-  return truncate(
-    'held ' + formatQty(qty) + ' ' + view.asset.symbol + '   PnL ' + sign + amount + ' USD',
-  );
+  // PnL first: truncation then shortens the quantity, never the PnL.
+  return truncate('PnL ' + sign + amount + ' USD   held ' + shownQty + ' ' + view.asset.symbol);
 }
 
 function singleLine(text: string): string {

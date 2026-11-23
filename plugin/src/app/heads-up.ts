@@ -58,6 +58,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
   const quotes = new Map<string, QuoteState>();
   const whys = new Map<string, string>();
   const holdings = new Map<string, Holding>();
+  const positionRequests = new Map<string, number>();
   const cursor = createHistoryCursor();
   let previousInterim = new Set<string>();
   let listening = false;
@@ -112,9 +113,13 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
   };
 
   const loadPosition = (card: Card) => {
+    const request = (positionRequests.get(card.id) ?? 0) + 1;
+    positionRequests.set(card.id, request);
     deps.api
       .getPosition(card.pair)
       .then((holding) => {
+        const latest = positionRequests.get(card.id) === request;
+        if (!latest || !cards.history().some((c) => c.id === card.id)) return;
         if (holding) holdings.set(card.id, holding);
         else holdings.delete(card.id);
         render();
@@ -127,6 +132,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
     for (const id of quotes.keys()) if (!kept.has(id)) quotes.delete(id);
     for (const id of whys.keys()) if (!kept.has(id)) whys.delete(id);
     for (const id of holdings.keys()) if (!kept.has(id)) holdings.delete(id);
+    for (const id of positionRequests.keys()) if (!kept.has(id)) positionRequests.delete(id);
   };
 
   const loadWhy = (card: Card, changePercent: number) => {

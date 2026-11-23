@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { baseAssetOf, positionFromTrades, type Trade } from './position';
 
 const buy = (qty: number, quoteQty: number, time: number, fee: Partial<Trade> = {}): Trade => ({
+  id: time,
   qty,
   quoteQty,
   commission: 0,
@@ -27,6 +28,14 @@ describe('positionFromTrades', () => {
   it('applies trades in time order whatever order Binance returns', () => {
     const trades = [sell(1, 3), buy(1, 100, 1), buy(1, 300, 2)];
     expect(positionFromTrades(trades, 'SOL', 10)).toEqual({ qty: 1, avgPrice: 200 });
+  });
+
+  it('orders trades of the same millisecond by id', () => {
+    const trades = [
+      { ...sell(1, 5), id: 2 },
+      { ...buy(1, 100, 5), id: 1 },
+    ];
+    expect(positionFromTrades(trades, 'SOL', 10)).toBeNull();
   });
 
   it('counts a fee paid in the base asset as a smaller quantity', () => {

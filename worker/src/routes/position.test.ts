@@ -11,6 +11,7 @@ const headers = { 'x-app-key': 'secret' };
 
 const TRADES = [
   {
+    id: 7,
     qty: '0.25',
     quoteQty: '50.00',
     commission: '0',
@@ -65,6 +66,21 @@ describe('GET /position/:pair', () => {
     const { app } = appWith({ ...ok, '/api/v3/myTrades': () => new Response('', { status: 500 }) });
     const res = await app.request('/position/SOLUSDT', { headers }, env);
     expect(res.status).toBe(502);
+  });
+
+  it('answers 502 when the account call fails', async () => {
+    const { app } = appWith({ ...ok, '/api/v3/account': () => new Response('', { status: 500 }) });
+    const res = await app.request('/position/SOLUSDT', { headers }, env);
+    expect(res.status).toBe(502);
+  });
+
+  it('drops malformed trade rows and caps the quantity at the balance', async () => {
+    const { app } = appWith({
+      '/api/v3/account': () => Response.json({ balances: [{ asset: 'SOL', free: '0.1' }] }),
+      '/api/v3/myTrades': () => Response.json([...TRADES, { id: 8, qty: 'x', isBuyer: true }]),
+    });
+    const res = await app.request('/position/SOLUSDT', { headers }, env);
+    expect(await res.json()).toEqual({ qty: 0.1, avgPrice: 200 });
   });
 
   it('answers 503 without testnet keys', async () => {

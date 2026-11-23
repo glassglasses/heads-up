@@ -332,7 +332,27 @@ describe('createHeadsUp orders', () => {
     const { screens } = await appWithCard(noOrders.placeOrder, () =>
       Promise.resolve({ qty: 0.25, avgPrice: 180 }),
     );
-    expect(screens.at(-1)).toContain('held 0.25 SOL   PnL +1.85 USD');
+    expect(screens.at(-1)).toContain('PnL +1.85 USD   held 0.25 SOL');
+  });
+
+  it('keeps the newest position when an older answer arrives late', async () => {
+    let answerFirst: (holding: Holding | null) => void = () => {};
+    let calls = 0;
+    const { app, screens } = await appWithCard(
+      () => Promise.resolve({ status: 'filled', fill }),
+      () => {
+        calls++;
+        if (calls === 1) return new Promise((resolve) => (answerFirst = resolve));
+        return Promise.resolve({ qty: 0.25, avgPrice: 180 });
+      },
+    );
+    app.handleGesture('tap');
+    app.handleGesture('tap');
+    await settle();
+    app.handleGesture('tap');
+    answerFirst(null);
+    await settle();
+    expect(screens.at(-1)).toContain('PnL +1.85 USD   held 0.25 SOL');
   });
 
   it('refreshes the position after a fill', async () => {

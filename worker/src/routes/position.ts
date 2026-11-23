@@ -7,6 +7,7 @@ const PAIR = /^[A-Z0-9]{2,20}USDT$/;
 const MAX_TRADES = '1000';
 
 interface BinanceTrade {
+  id?: unknown;
   qty?: unknown;
   quoteQty?: unknown;
   commission?: unknown;
@@ -23,6 +24,7 @@ interface BinanceBalance {
 
 function toTrade(raw: BinanceTrade): Trade | null {
   const trade = {
+    id: Number(raw.id),
     qty: Number(raw.qty),
     quoteQty: Number(raw.quoteQty),
     commission: Number(raw.commission),
@@ -30,7 +32,7 @@ function toTrade(raw: BinanceTrade): Trade | null {
     isBuyer: raw.isBuyer === true,
     time: Number(raw.time),
   };
-  const numbers = [trade.qty, trade.quoteQty, trade.commission, trade.time];
+  const numbers = [trade.id, trade.qty, trade.quoteQty, trade.commission, trade.time];
   return numbers.every(Number.isFinite) ? trade : null;
 }
 

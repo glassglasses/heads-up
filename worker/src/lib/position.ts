@@ -1,4 +1,5 @@
 export interface Trade {
+  id: number;
   qty: number;
   quoteQty: number;
   commission: number;
@@ -31,7 +32,7 @@ export function positionFromTrades(
 ): Position | null {
   let qty = 0;
   let cost = 0;
-  for (const trade of [...trades].sort((a, b) => a.time - b.time)) {
+  for (const trade of [...trades].sort((a, b) => a.time - b.time || a.id - b.id)) {
     if (trade.isBuyer) {
       qty += trade.qty - (trade.commissionAsset === baseAsset ? trade.commission : 0);
       cost += trade.quoteQty + (trade.commissionAsset === QUOTE_ASSET ? trade.commission : 0);
