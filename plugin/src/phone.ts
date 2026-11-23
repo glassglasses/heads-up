@@ -1,8 +1,13 @@
-export type Status = 'connecting' | 'ready' | 'error';
+export type Status = 'connecting' | 'listening' | 'paused' | 'error';
 
 export interface PhoneScreen {
   setStatus(kind: Status, text: string): void;
-  setLastGesture(gesture: string): void;
+  setTranscript(finalText: string, interimText: string): void;
+  onSay(handler: (text: string) => void): void;
+}
+
+export interface PhoneOptions {
+  scripted: boolean;
 }
 
 const STYLES = `
@@ -15,38 +20,84 @@ const STYLES = `
   h1 { font-size: 18px; font-weight: 600; margin: 0; }
   .status { font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid #3e3e3e;
     text-transform: uppercase; letter-spacing: 0.04em; }
-  .status-ready { color: #3cfa44; border-color: #3cfa44; }
+  .status-listening { color: #3cfa44; border-color: #3cfa44; }
   .status-error { color: #ff453a; border-color: #ff453a; }
-  .card { background: #2e2e2e; border: 1px solid #3e3e3e; border-radius: 12px; padding: 16px; }
-  .muted { color: #919191; font-size: 13px; }
+  .card { background: #2e2e2e; border: 1px solid #3e3e3e; border-radius: 12px; padding: 16px;
+    min-height: 96px; white-space: pre-wrap; word-break: break-word; }
+  .interim { color: #919191; }
+  form { display: flex; gap: 8px; }
+  input { flex: 1; font: inherit; padding: 8px 12px; border-radius: 8px; border: 1px solid #3e3e3e;
+    background: #2e2e2e; color: #e5e5e5; }
+  button { font: inherit; padding: 8px 16px; border-radius: 8px; border: 0; background: #3cfa44;
+    color: #000; }
+  .muted { color: #919191; font-size: 13px; margin: 0; }
 `;
 
-export function mountPhoneScreen(root: HTMLElement): PhoneScreen {
-  root.innerHTML = `
-    <main class="panel">
-      <header>
-        <h1>Heads Up</h1>
-        <div id="status" class="status">Connecting</div>
-      </header>
-      <section class="card">Last gesture: <strong id="gesture">none</strong></section>
-      <p class="muted">Testnet only. Not financial advice.</p>
-    </main>
-  `;
-  const style = document.createElement('style');
-  style.textContent = STYLES;
+const TRANSCRIPT_TAIL_CHARS = 400;
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  props: Partial<HTMLElementTagNameMap[K]> = {},
+  children: Node[] = [],
+): HTMLElementTagNameMap[K] {
+  const element = Object.assign(document.createElement(tag), props);
+  element.append(...children);
+  return element;
+}
+
+export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): PhoneScreen {
+  const style = el('style', { textContent: STYLES });
   document.head.appendChild(style);
 
-  const status = root.querySelector<HTMLDivElement>('#status');
-  const gesture = root.querySelector<HTMLElement>('#gesture');
-  if (!status || !gesture) throw new Error('phone screen failed to mount');
+  const status = el('div', { className: 'status', textContent: 'Connecting' });
+  const finalEl = el('span');
+  const interimEl = el('span', { className: 'interim' });
+  const input = el('input', {
+    placeholder: 'Type what was said, e.g. solana is ripping',
+    autocomplete: 'off',
+  });
+  const form = el('form', { hidden: !options.scripted }, [
+    input,
+    el('button', { type: 'submit', textContent: 'Say' }),
+  ]);
+  const transcript = el('section', { className: 'card' }, [finalEl, interimEl]);
+  transcript.setAttribute('aria-live', 'polite');
+
+  root.replaceChildren(
+    el('main', { className: 'panel' }, [
+      el('header', {}, [el('h1', { textContent: 'Heads Up' }), status]),
+      transcript,
+      form,
+      el('p', {
+        className: 'muted',
+        textContent:
+          'Long press: pause or resume listening. Swipe: card history. Double tap: exit.',
+      }),
+      el('p', {
+        className: 'muted',
+        textContent: 'Testnet only. Not financial advice. Audio is never stored.',
+      }),
+    ]),
+  );
+
+  let sayHandler: ((text: string) => void) | null = null;
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    sayHandler?.(input.value);
+    input.value = '';
+  });
 
   return {
     setStatus(kind, text) {
       status.className = `status status-${kind}`;
       status.textContent = text;
     },
-    setLastGesture(name) {
-      gesture.textContent = name;
+    setTranscript(finalText, interimText) {
+      finalEl.textContent = finalText.slice(-TRANSCRIPT_TAIL_CHARS);
+      interimEl.textContent = interimText ? ` ${interimText}` : '';
+    },
+    onSay(handler) {
+      sayHandler = handler;
     },
   };
 }
