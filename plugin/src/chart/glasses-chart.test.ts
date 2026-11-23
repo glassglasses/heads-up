@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createGlassesChart } from './glasses-chart.ts';
 
 const settle = async () => {
-  for (let i = 0; i < 20; i++) await Promise.resolve();
+  for (let i = 0; i < 30; i++) await Promise.resolve();
 };
 
 function setup(send: (image: Uint8Array) => Promise<boolean> = () => Promise.resolve(true)) {
@@ -15,6 +15,7 @@ function setup(send: (image: Uint8Array) => Promise<boolean> = () => Promise.res
     },
     send,
     onError: (err) => errors.push(err.message),
+    settle: () => Promise.resolve(),
   });
   return { chart, rendered, errors };
 }
@@ -63,14 +64,35 @@ describe('createGlassesChart', () => {
     expect(rendered).toEqual(['1,2', 'blank']);
   });
 
-  it('reports a rejected write and retries on the next request', async () => {
+  it('blanks the area after a rejected write and retries on the next request', async () => {
     let ok = false;
-    const { chart, rendered, errors } = setup(() => Promise.resolve(ok));
+    const { chart, rendered, errors } = setup((image) => {
+      void image;
+      const result = ok || rendered.at(-1) === 'blank';
+      return Promise.resolve(result);
+    });
     chart.show([1, 2]);
     await settle();
     ok = true;
     chart.show([1, 2]);
     await settle();
-    expect([errors, rendered]).toEqual([['chart image update rejected'], ['1,2', '1,2']]);
+    expect([errors, rendered]).toEqual([['chart image update rejected'], ['1,2', 'blank', '1,2']]);
+  });
+
+  it('keeps a newer request when the write before it fails', async () => {
+    let fail: () => void = () => {};
+    let calls = 0;
+    const { chart, rendered } = setup(() => {
+      calls++;
+      return calls === 1
+        ? new Promise((resolve) => (fail = () => resolve(false)))
+        : Promise.resolve(true);
+    });
+    chart.show([1, 2]);
+    await settle();
+    chart.show([3, 4]);
+    fail();
+    await settle();
+    expect(rendered).toEqual(['1,2', 'blank', '3,4']);
   });
 });

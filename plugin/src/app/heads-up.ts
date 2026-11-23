@@ -327,6 +327,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
     stop() {
       if (stopped) return;
       const wasListening = listening;
+      deps.chart?.show(null);
       clearWindow();
       stopped = true;
       listening = false;

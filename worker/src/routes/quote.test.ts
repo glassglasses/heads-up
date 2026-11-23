@@ -56,7 +56,7 @@ describe('GET /quote/:pair', () => {
     });
     expect(fetcher.mock.calls[0]?.[0]).toBe(`${BINANCE_MARKET_DATA_URL}?symbol=SOLUSDT`);
     expect(fetcher.mock.calls[1]?.[0]).toBe(
-      `${BINANCE_KLINES_URL}?symbol=SOLUSDT&interval=1h&limit=24`,
+      `${BINANCE_KLINES_URL}?symbol=SOLUSDT&interval=1h&limit=25`,
     );
   });
 

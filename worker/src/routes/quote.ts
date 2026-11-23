@@ -4,7 +4,8 @@ import { createTtlCache } from '../lib/ttl-cache';
 
 export const BINANCE_MARKET_DATA_URL = 'https://data-api.binance.vision/api/v3/ticker/24hr';
 export const BINANCE_KLINES_URL = 'https://data-api.binance.vision/api/v3/klines';
-export const SPARK_POINTS = 24;
+// 25 hourly closes: the first one is about 24 h old, matching the ticker's 24 h change.
+export const SPARK_POINTS = 25;
 export const QUOTE_TTL_MS = 15_000;
 const QUOTE_CACHE_SIZE = 256;
 const UPSTREAM_TIMEOUT_MS = 5_000;

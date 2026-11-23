@@ -708,7 +708,7 @@ describe('createHeadsUp latency wiring', () => {
 });
 
 describe('createHeadsUp chart', () => {
-  async function chartedApp(spark?: number[]) {
+  async function chartedApp(spark?: number[], pending = false) {
     const charts: (string | null)[] = [];
     const stt = createScriptedStt();
     const app = createHeadsUp({
@@ -719,7 +719,9 @@ describe('createHeadsUp chart', () => {
       api: {
         ...noOrders,
         getQuote: () =>
-          Promise.resolve({ price: 2, changePercent: 1, ...(spark ? { spark } : {}) }),
+          pending
+            ? new Promise(() => {})
+            : Promise.resolve({ price: 2, changePercent: 1, ...(spark ? { spark } : {}) }),
       },
       orderUsd: 50,
       setMic: () => Promise.resolve(true),
@@ -737,9 +739,19 @@ describe('createHeadsUp chart', () => {
     expect(charts.at(-1)).toBe('1,2');
   });
 
-  it('keeps the chart area blank on the idle screen and while the price loads', async () => {
-    const { charts } = await chartedApp([1, 2]);
-    expect(charts.slice(0, 2)).toEqual([null, null]);
+  it('keeps the chart area blank while the price loads', async () => {
+    const { app, charts } = await chartedApp([1, 2], true);
+    expect([
+      app.cards.current()?.symbol,
+      charts.length > 1,
+      charts.every((c) => c === null),
+    ]).toEqual(['SOL', true, true]);
+  });
+
+  it('clears the chart when the app stops', async () => {
+    const { app, charts } = await chartedApp([1, 2]);
+    app.stop();
+    expect(charts.at(-1)).toBeNull();
   });
 
   it('clears the chart for the order confirm screen', async () => {
