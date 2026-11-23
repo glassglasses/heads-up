@@ -40,6 +40,15 @@ describe('createApi', () => {
     await expect(api.getPosition('SOLUSDT')).rejects.toThrow('invalid position');
   });
 
+  it('keeps valid 24 h closes and drops malformed ones', async () => {
+    const good = apiWith(Response.json({ price: 2, changePercent: 1, spark: [1, 2] }));
+    const bad = apiWith(Response.json({ price: 2, changePercent: 1, spark: [1, 'x'] }));
+    expect([await good.api.getQuote('SOLUSDT'), await bad.api.getQuote('SOLUSDT')]).toEqual([
+      { price: 2, changePercent: 1, spark: [1, 2] },
+      { price: 2, changePercent: 1 },
+    ]);
+  });
+
   it('rejects a malformed quote', async () => {
     const { api } = apiWith(Response.json({ price: 'abc' }));
     await expect(api.getQuote('SOLUSDT')).rejects.toThrow('invalid quote');
