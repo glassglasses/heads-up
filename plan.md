@@ -125,9 +125,9 @@ Gap: no study found gives a verified acceptable latency for a glasses card durin
 ### 4.2 If time allows
 
 - Card shows the testnet position and PnL on the heard asset.
-- Amount choice on the confirm screen ($25 / $50 / $100) through the contextual menu.
+- Amount choice ($25 / $50 / $100) as a phone setting, shown on the confirm screen.
 - Sell side ("Sell all SOL on testnet?").
-- Telegram share (contextual menu item on the card posts it to a group via a bot). Would justify a second track and the Telegram prize only if the flow is genuinely useful.
+- Telegram share (a button in the phone's card history posts the card to a group via a bot). Would justify a second track and the Telegram prize only if the flow is genuinely useful.
 - US stocks as a bonus through Finnhub (not a track app, so never the core) [H1].
 - End-of-session summary: assets mentioned and orders placed.
 
@@ -156,16 +156,18 @@ Real-money orders, holding user funds, wallets, background alerts (impossible: f
 
 1. Tap on a card opens the confirm screen with the default amount (setting, default $50).
 2. Tap confirms. Swipe up or down, or a long press, cancels. No input for 8 s cancels. The plugin sends at most one order request per confirm screen.
-3. The Worker places a MARKET order on Binance Spot Testnet with `quoteOrderQty`. Binance only enforces `newClientOrderId` uniqueness among open orders, and a filled MARKET order frees the id [D7], so idempotency is enforced in the Worker, keyed by card id. The card id (at most 36 characters of `[A-Za-z0-9_-]`, a limit stated in the FIX docs and assumed for REST) doubles as `newClientOrderId`.
+3. The Worker places a MARKET order on Binance Spot Testnet with `quoteOrderQty`. Binance only enforces `newClientOrderId` uniqueness among open orders, and a filled MARKET order frees the id [D7], so idempotency is enforced in the Worker, keyed by card id. The plugin generates the card id once when the card is created (random, stable for that card). The client order id sent to Binance is `<card id>-<attempt>`; we keep it within 36 characters of `[A-Za-z0-9_-]` as a conservative assumption (the REST docs state no limit).
    - State per card in KV: `pending` (written before the call), then `filled` or `failed`.
-   - A confirm for a card already `filled` returns the stored result. A confirm for a card in `pending` does not resend: the Worker queries `GET /api/v3/order?origClientOrderId=<card id>` and settles the state from Binance's answer. That also covers a Worker that died between the KV write and the order call.
-   - KV is eventually consistent and has no compare-and-set, so two confirms arriving within the same instant could both pass. The plugin-side guard (one request per confirm screen) is the primary protection; a Durable Object lock is the upgrade if time allows.
+   - A confirm for a card already `filled` returns the stored result. A confirm for a card in `pending` does not resend: the Worker queries `GET /api/v3/order?origClientOrderId=<card id>-<attempt>` and settles the state from Binance's answer. That also covers a Worker that died between the KV write and the order call.
+   - If Binance does not know the order, the Worker waits until the request's `recvWindow` (5 s) has passed since its timestamp: Binance rejects any request received after that window [D7], so the order can no longer execute. Only then is the card marked `failed`.
+   - A `failed` card can be confirmed again by the user; the next attempt uses `<card id>-<attempt + 1>`.
+   - Workers KV is eventually consistent [D17], so two confirms arriving within the same instant could both pass. The plugin-side guard (one request per confirm screen) is the primary protection; a Durable Object lock is the upgrade if time allows.
 4. The glasses show "Filled 0.267 SOL at 187.31 (testnet)" or the error in plain words.
 - The confirm screen always says "testnet". No order is ever placed without an explicit confirm tap.
 
 ### 6.3 Gestures
 
-Double tap is reserved for exiting the app: the official template routes it to `shutDownPageContainer(1)`, which shows a system exit confirmation, so the user can always leave (`asr/src/main.ts` in [G1]). It is never used for app actions. The contextual menu is opened by the system, not by the app: the OS claims tap-then-long-press for it when the page declares a `menuObject` [D2].
+Double tap is reserved for exiting the app: the official template routes it to `shutDownPageContainer(1)`, which shows a system exit confirmation, so the user can always leave (`asr/src/main.ts` in [G1]). It is never used for app actions. The app declares no contextual menu: its trigger is a system gesture we have not verified, and any gesture that starts with a tap would collide with confirming an order.
 
 | Context | Tap | Swipe up / down | Long press | Double tap |
 |---|---|---|---|---|
@@ -173,7 +175,7 @@ Double tap is reserved for exiting the app: the official template routes it to `
 | Card | open order confirm | history | listen 10 s | exit |
 | Confirm | confirm | cancel | cancel | exit |
 
-The contextual menu (system gesture, see above) carries the secondary actions from section 4.2: amount choice and Telegram share.
+Secondary actions from section 4.2 live on the phone screen: the order amount is a setting, and Telegram share (stretch) is a button on the phone's card history.
 
 ## 7. Architecture and technical choices
 
@@ -199,14 +201,14 @@ The contextual menu (system gesture, see above) carries the secondary actions fr
 ### 7.2 Plugin
 
 - **Base**: official `evenhub-templates/asr` template (MIT) [G1], Vite + TypeScript, no UI framework. The phone screen is minimal, a framework adds nothing.
-- **SDK**: `@evenrealities/even_hub_sdk` pinned to the latest version (0.0.16 seen in a competing build [H1], to confirm). `min_sdk_version` 0.0.14 for long press and the contextual menu [D2].
+- **SDK**: `@evenrealities/even_hub_sdk` pinned to 0.0.16, the latest on npm on 2026-11-23, with `min_sdk_version` 0.0.16. Long press events (`LONG_PRESS_EVENT`) are in its type declarations [D13].
 - **Modules**: `audio` (capture and send), `stt` (interface plus Deepgram implementation), `detector` (pure, tested), `cards` (state, queue, cooldown), `order` (confirm state machine), `render` (576x288 layout, debounce), `input` (gestures), `api` (backend client).
 
 ### 7.3 Speech-to-text
 
 **Choice: Deepgram Nova-3 streaming over WebSocket, behind an `SttProvider` interface that allows switching to Soniox.**
 
-- **Keyterm prompting** (Nova-3 only): up to 100 terms and 500 tokens per request; the token limit binds first for long names [D4]. We send at most 100 asset names, most of them one or two tokens. We inject hard asset names ("Hyperliquid", "Solana", "Chainlink"). This directly addresses ASR mangling entity names [P10].
+- **Keyterm prompting** (Nova-3 only): up to 100 terms and 500 tokens per request [D4]. We send the names of the highest-volume assets in the lexicon, stopping at whichever limit is reached first. We inject hard asset names ("Hyperliquid", "Solana", "Chainlink"). This directly addresses ASR mangling entity names [P10].
 - **Latency**: lowest median of the three (247 ms vs 260 ms for Soniox and 282 ms for AssemblyAI) in the Pipecat benchmark [D5]. Differences are small and Soniox had the lower error rate in the same benchmark, hence the interface to compare on our own audio.
 - **Key**: the plugin never holds the key. The Worker mints a temporary token with `POST /v1/auth/grant` (default TTL 30 s, only needs to be valid at connect time) and returns it from `/stt-token`; the plugin opens the WebSocket directly to Deepgram, with no audio relay through the backend [D8]. Browsers cannot set headers on a WebSocket, so auth goes through the `Sec-WebSocket-Protocol` subprotocol [D9]. The documented form is `['token', <api key>]`; passing the temporary JWT as `['bearer', <jwt>]` is **not confirmed** and is tested first in M1. Fallback: WebSocket relay through the Worker.
 - **Stream parameters**: `model=nova-3`, `encoding=linear16`, `sample_rate=16000`, `channels=1`, `interim_results=true`, `smart_format=true`, `utterance_end_ms=1000`, `vad_events=true` [D16], one `keyterm` per asset name [D4], and `mip_opt_out=true` so audio is not kept for model improvement [D10].
@@ -382,6 +384,7 @@ Stretch after M6, in order: position and PnL on the card, amount selection, Tele
 - [D14] Binance developer community, "API error 451: unavailable for legal reasons" (user reports, not official policy). https://dev.binance.vision/t/api-error-451-unavailable-for-legal-reasons/13828
 - [D15] Binance, market-data-only endpoints (`data-api.binance.vision`). https://developers.binance.com/docs/binance-spot-api-docs/faqs/market_data_only
 - [D16] Deepgram, live streaming API reference. https://developers.deepgram.com/reference/speech-to-text/listen-streaming
+- [D17] Cloudflare, how Workers KV works (eventual consistency). https://developers.cloudflare.com/kv/concepts/how-kv-works/
 
 ### Hackathon
 
