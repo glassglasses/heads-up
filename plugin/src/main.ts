@@ -16,6 +16,7 @@ const EXIT_WITH_CONFIRMATION = 1;
 const TRANSCRIPT_KEEP_CHARS = 2_000;
 const ERROR_CHARS = 120;
 const MODE_KEY = 'listeningMode';
+const DISPLAY_LOG_PREFIX = '[heads-up display] ';
 const STORAGE_TIMEOUT_MS = 1_000;
 
 const config = readConfig(import.meta.env);
@@ -28,7 +29,16 @@ async function main() {
     throw new Error('VITE_API_BASE_URL and VITE_APP_KEY must be set at build time');
   }
   const bridge = await waitForEvenAppBridge();
-  const display = await createDisplay(bridge, formatIdle(false));
+  const glasses = await createDisplay(bridge, formatIdle(false));
+  const debug = new URLSearchParams(window.location.search).get('debug') === '1';
+  const display = debug
+    ? {
+        show(text: string) {
+          console.info(`${DISPLAY_LOG_PREFIX}${JSON.stringify(text)}`);
+          glasses.show(text);
+        },
+      }
+    : glasses;
   const api = createApi({ baseUrl: config.apiBaseUrl, appKey: config.appKey });
   const keyterms = lexicon.map((asset) => asset.name);
 
