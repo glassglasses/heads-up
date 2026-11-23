@@ -20,6 +20,7 @@ describe('readConfig', () => {
     [undefined, 50],
     ['25', 25],
     ['1000', 50],
+    ['75', 50],
     ['abc', 50],
   ])('reads order amount %s as %s', (raw, expected) => {
     expect(readConfig({ VITE_ORDER_USD: raw }).orderUsd).toBe(expected);

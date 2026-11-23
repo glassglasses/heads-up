@@ -339,6 +339,13 @@ describe('createHeadsUp orders', () => {
     expect(requests[0]?.quoteUsd).toBe(100);
   });
 
+  it('keeps the amount of an open confirm screen when the setting changes', async () => {
+    const { app, screens } = await appWithCard(noOrders.placeOrder);
+    app.handleGesture('tap');
+    app.setOrderUsd(100);
+    expect(screens.at(-1)).toContain('Buy $50 SOL on Binance testnet?');
+  });
+
   it('confirms, then places one testnet order for the shown card', async () => {
     const { app, screens, requests } = await appWithCard(() =>
       Promise.resolve({ status: 'filled', fill }),
