@@ -7,6 +7,9 @@ export interface Env {
   BINANCE_TESTNET_SECRET?: string;
   ANTHROPIC_API_KEY?: string;
   FINNHUB_API_KEY?: string;
+  TELEGRAM_BOT_TOKEN?: string;
+  /** Numeric id of the group the bot posts to, e.g. -1001234567890. */
+  TELEGRAM_CHAT_ID?: string;
 }
 
 export interface AppEnv {

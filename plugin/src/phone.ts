@@ -2,6 +2,13 @@ export type ListeningMode = 'continuous' | 'on-demand';
 
 export type Status = 'connecting' | 'listening' | 'paused' | 'error';
 
+export interface PhoneCard {
+  id: string;
+  symbol: string;
+  name: string;
+  pair: string;
+}
+
 export interface PhoneScreen {
   setStatus(kind: Status, text: string): void;
   setTranscript(finalText: string, interimText: string): void;
@@ -10,6 +17,8 @@ export interface PhoneScreen {
   onModeChange(handler: (mode: ListeningMode) => void): void;
   setOrderUsd(usd: number): void;
   onOrderUsdChange(handler: (usd: number) => void): void;
+  setHistory(cards: readonly PhoneCard[]): void;
+  onShare(handler: (card: PhoneCard) => Promise<void>): void;
 }
 
 export interface PhoneOptions {
@@ -41,9 +50,14 @@ const STYLES = `
   button { font: inherit; padding: 8px 16px; border-radius: 8px; border: 0; background: #3cfa44;
     color: #000; }
   .muted { color: #919191; font-size: 13px; margin: 0; }
+  .history { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .history li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .history button { padding: 4px 12px; font-size: 14px; }
+  .history button:disabled { opacity: 0.5; }
 `;
 
 const TRANSCRIPT_TAIL_CHARS = 400;
+const HISTORY_ON_PHONE = 5;
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -81,6 +95,9 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
     input,
     el('button', { type: 'submit', textContent: 'Say' }),
   ]);
+  const historyList = el('ul', { className: 'history' });
+  const shareStatus = el('p', { className: 'muted' });
+  shareStatus.setAttribute('aria-live', 'polite');
   const transcript = el('section', { className: 'card' }, [finalEl, interimEl]);
   transcript.setAttribute('aria-live', 'polite');
 
@@ -91,6 +108,9 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
       el('label', { className: 'muted', textContent: 'Listening mode ' }, [modeSelect]),
       el('label', { className: 'muted', textContent: 'Testnet order amount ' }, [amountSelect]),
       form,
+      el('h2', { className: 'muted', textContent: 'Recent cards' }),
+      historyList,
+      shareStatus,
       el('p', {
         className: 'muted',
         textContent:
@@ -106,6 +126,38 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
   let sayHandler: ((text: string) => void) | null = null;
   let modeHandler: ((mode: ListeningMode) => void) | null = null;
   let amountHandler: ((usd: number) => void) | null = null;
+  let shareHandler: ((card: PhoneCard) => Promise<void>) | null = null;
+  // The list is rebuilt on every new card; this keeps a share in flight from being sent twice.
+  const sharing = new Set<string>();
+  const sharingButtons = new Map<string, HTMLButtonElement>();
+
+  const shareButton = (card: PhoneCard) => {
+    const button = el('button', {
+      type: 'button',
+      textContent: 'Share to Telegram',
+      disabled: sharing.has(card.id),
+    });
+    if (sharing.has(card.id)) sharingButtons.set(card.id, button);
+    button.addEventListener('click', () => {
+      if (!shareHandler || sharing.has(card.id)) return;
+      sharing.add(card.id);
+      sharingButtons.set(card.id, button);
+      button.disabled = true;
+      shareStatus.textContent = 'Sharing ' + card.symbol + '...';
+      shareHandler(card)
+        .then(() => (shareStatus.textContent = card.symbol + ' shared to Telegram'))
+        .catch((err: unknown) => {
+          shareStatus.textContent = err instanceof Error ? err.message : String(err);
+        })
+        .finally(() => {
+          sharing.delete(card.id);
+          const current = sharingButtons.get(card.id);
+          sharingButtons.delete(card.id);
+          if (current) current.disabled = false;
+        });
+    });
+    return button;
+  };
   amountSelect.addEventListener('change', () => {
     amountHandler?.(Number(amountSelect.value));
   });
@@ -142,6 +194,21 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
     },
     onOrderUsdChange(handler) {
       amountHandler = handler;
+    },
+    setHistory(cards) {
+      historyList.replaceChildren(
+        ...cards
+          .slice(0, HISTORY_ON_PHONE)
+          .map((card) =>
+            el('li', {}, [
+              el('span', { textContent: card.symbol + '  ' + card.name }),
+              shareButton(card),
+            ]),
+          ),
+      );
+    },
+    onShare(handler) {
+      shareHandler = handler;
     },
   };
 }

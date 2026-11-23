@@ -121,9 +121,12 @@ async function main() {
         phone.setTranscript(finalText, segment.text);
       }
     },
+    onHistory: (cards) => phone.setHistory(cards),
     onError: (err) => phone.setStatus('error', err.message),
     onWarning: (err) => console.warn(err.message),
   });
+
+  phone.onShare((card) => api.share(card.pair));
 
   phone.onOrderUsdChange((usd) => {
     app.setOrderUsd(usd);
