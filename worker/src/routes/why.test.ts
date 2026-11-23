@@ -66,6 +66,19 @@ describe('GET /why', () => {
     expect((await why(query)).status).toBe(400);
   });
 
+  it('rejects a missing change and an unsafe name', async () => {
+    expect((await why(sol)).status).toBe(400);
+    expect((await why('symbol=SOL&name=%3Cscript%3E&kind=crypto&change=6')).status).toBe(400);
+  });
+
+  it('keeps one name from poisoning the cache of another', async () => {
+    const shared = app();
+    await why('symbol=SOL&name=zzz&kind=crypto&change=6', env, shared);
+    expect(await (await why(`${sol}&change=6`, env, shared)).json()).toMatchObject({
+      kind: 'news',
+    });
+  });
+
   it('answers flat for a small move without any upstream call', async () => {
     expect(await (await why(`${sol}&change=0.9`)).json()).toEqual({
       reason: 'flat',
