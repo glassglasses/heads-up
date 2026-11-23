@@ -214,6 +214,9 @@ importers:
       '@anthropic-ai/sdk':
         specifier: ^1.12.0
         version: 1.12.0(zod@4.6.7)
+      '@heads-up/detector':
+        specifier: workspace:*
+        version: link:../packages/detector
       hono:
         specifier: ^4.13.20
         version: 4.13.20

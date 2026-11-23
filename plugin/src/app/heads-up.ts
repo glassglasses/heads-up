@@ -29,6 +29,8 @@ export interface HeadsUpDeps {
   setMic(on: boolean): Promise<boolean>;
   onListeningChange?(listening: boolean): void;
   onTranscript?(segment: TranscriptSegment): void;
+  /** Called with the card history, newest first, whenever a new card appears. */
+  onHistory?(cards: readonly Card[]): void;
   onError?(error: Error): void;
   onWarning?(error: Error): void;
   latency?: LatencyTracker;
@@ -181,6 +183,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
         deps.latency?.shown(card.id, segmentAt);
         cursor.reset();
         loadQuote(card);
+        deps.onHistory?.(cards.history());
       }
       render();
     },

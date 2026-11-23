@@ -31,6 +31,32 @@ const noOrders = {
   pollOrder: (): Promise<OrderResult> => Promise.resolve({ status: 'pending' }),
   getPosition: (): Promise<Holding | null> => Promise.resolve(null),
 };
+
+describe('createHeadsUp history', () => {
+  it('reports the card history, newest first, when a card appears', async () => {
+    const histories: string[][] = [];
+    const stt = createScriptedStt();
+    let n = 0;
+    const app = createHeadsUp({
+      display: { show: () => {} },
+      stt,
+      matcher: createMatcher(assets),
+      api: { ...noOrders, getQuote: () => new Promise(() => {}) },
+      orderUsd: 50,
+      setMic: () => Promise.resolve(true),
+      timers: noTimers,
+      newId: () => `c${++n}`,
+      onHistory: (cards) => histories.push(cards.map((c) => c.symbol)),
+    });
+    await app.start();
+    stt.say('solana');
+    await settle();
+    app.cards.dismiss();
+    stt.say('bitcoin');
+    await settle();
+    expect(histories.at(-1)).toEqual(['BTC', 'SOL']);
+  });
+});
 const settle = async () => {
   for (let i = 0; i < 10; i++) await Promise.resolve();
 };

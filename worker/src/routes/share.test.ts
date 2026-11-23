@@ -1,0 +1,80 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createApp } from '../app';
+import type { Env } from '../env';
+import { MAX_SHARES_PER_MINUTE, TELEGRAM_API_URL } from './share';
+
+const env: Env = { APP_KEY: 'secret', TELEGRAM_BOT_TOKEN: '123:abc', TELEGRAM_CHAT_ID: '-1001' };
+const headers = { 'x-app-key': 'secret', 'content-type': 'application/json' };
+const ticker = {
+  lastPrice: '187.4',
+  priceChangePercent: '6.2',
+  highPrice: '190',
+  lowPrice: '170',
+  closeTime: 1,
+};
+
+describe('POST /share', () => {
+  let sent: { url: string; body: Record<string, unknown> }[];
+  let telegram: () => Response;
+  let app: ReturnType<typeof createApp>;
+
+  beforeEach(() => {
+    sent = [];
+    telegram = () => Response.json({ ok: true });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    app = createApp({
+      now: () => 0,
+      fetch: async (input, init) => {
+        const url = String(input);
+        if (url.startsWith(TELEGRAM_API_URL)) {
+          sent.push({ url, body: JSON.parse(String(init?.body)) as Record<string, unknown> });
+          return telegram();
+        }
+        if (url.includes('/klines')) return Response.json([]);
+        return Response.json(ticker);
+      },
+    });
+  });
+
+  const share = (body: unknown, e: Env = env) =>
+    app.request('/share', { method: 'POST', headers, body: JSON.stringify(body) }, e);
+
+  it('posts the card with Binance numbers to the configured group', async () => {
+    const res = await share({ pair: 'SOLUSDT' });
+    expect([res.status, await res.json()]).toEqual([200, { shared: true }]);
+    expect(sent[0]?.url).toBe(`${TELEGRAM_API_URL}/bot123:abc/sendMessage`);
+    expect(sent[0]?.body).toMatchObject({ chat_id: '-1001' });
+    expect(String(sent[0]?.body.text).split('\n')).toEqual([
+      'SOL (Solana): 187.4 USD, +6.20% over 24h',
+      'Heard in a conversation with Heads Up on Even Realities G2.',
+      'Market data from Binance. Not financial advice.',
+    ]);
+  });
+
+  it('refuses a pair that is not in the lexicon, so no free text reaches the group', async () => {
+    const res = await share({ pair: 'SCAMUSDT', name: 'buy now' });
+    expect([res.status, sent.length]).toEqual([400, 0]);
+  });
+
+  it('answers 503 without a bot token or with a malformed chat id', async () => {
+    const missing = await share({ pair: 'SOLUSDT' }, { APP_KEY: 'secret' });
+    const malformed = await share({ pair: 'SOLUSDT' }, { ...env, TELEGRAM_CHAT_ID: '@group' });
+    expect([missing.status, malformed.status]).toEqual([503, 503]);
+  });
+
+  it('limits shares per minute', async () => {
+    for (let i = 0; i < MAX_SHARES_PER_MINUTE; i++) await share({ pair: 'SOLUSDT' });
+    expect((await share({ pair: 'SOLUSDT' })).status).toBe(429);
+  });
+
+  it('answers 502 when Telegram refuses', async () => {
+    telegram = () => Response.json({ ok: false, description: 'chat not found' }, { status: 400 });
+    const res = await share({ pair: 'SOLUSDT' });
+    expect([res.status, await res.json()]).toEqual([502, { error: 'share_upstream' }]);
+  });
+
+  it('requires the app key', async () => {
+    const res = await app.request('/share', { method: 'POST' }, env);
+    expect(res.status).toBe(401);
+  });
+});

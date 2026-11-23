@@ -49,6 +49,14 @@ describe('createApi', () => {
     ]);
   });
 
+  it('shares a pair and explains a refusal', async () => {
+    const ok = apiWith(Response.json({ shared: true }));
+    await ok.api.share('SOLUSDT');
+    expect(ok.fetcher.mock.calls[0]?.[1]?.body).toBe('{"pair":"SOLUSDT"}');
+    const off = apiWith(Response.json({ error: 'share_not_configured' }, { status: 503 }));
+    await expect(off.api.share('SOLUSDT')).rejects.toThrow('not set up');
+  });
+
   it('rejects a malformed quote', async () => {
     const { api } = apiWith(Response.json({ price: 'abc' }));
     await expect(api.getQuote('SOLUSDT')).rejects.toThrow('invalid quote');

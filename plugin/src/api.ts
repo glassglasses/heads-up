@@ -40,6 +40,8 @@ export interface Api {
   pollOrder(clientOrderId: string, pair: string): Promise<OrderResult>;
   /** The testnet position on a pair, or null when nothing is held. */
   getPosition(pair: string): Promise<Holding | null>;
+  /** Posts the asset with its Binance price to the Telegram group set up on the backend. */
+  share(pair: string): Promise<void>;
 }
 
 const ORDER_STATUSES = new Set([200, 202, 409]);
@@ -61,6 +63,18 @@ export class ApiError extends Error {
   ) {
     super(`${path} answered ${status}`);
   }
+}
+
+const SHARE_ERRORS: Record<string, string> = {
+  share_not_configured: 'Telegram sharing is not set up on the backend',
+  share_rate_limited: 'too many shares, wait a minute',
+  rate_limited: 'too many requests, wait a minute',
+};
+
+function errorCode(err: unknown): string | null {
+  if (!(err instanceof ApiError) || typeof err.body !== 'object' || err.body === null) return null;
+  const code = (err.body as { error?: unknown }).error;
+  return typeof code === 'string' ? code : null;
 }
 
 function refusalMessage(err: unknown): string | null {
@@ -197,6 +211,13 @@ export function createApi(options: ApiOptions): Api {
         throw new Error('/position/' + pair + ' returned an invalid position');
       }
       return { qty, avgPrice };
+    },
+    async share(pair) {
+      try {
+        await request('/share', { method: 'POST', body: JSON.stringify({ pair }) });
+      } catch (err) {
+        throw new Error(SHARE_ERRORS[errorCode(err) ?? ''] ?? 'share failed', { cause: err });
+      }
     },
     async pollOrder(clientOrderId, pair) {
       const path = `/order/${encodeURIComponent(clientOrderId)}?pair=${encodeURIComponent(pair)}`;

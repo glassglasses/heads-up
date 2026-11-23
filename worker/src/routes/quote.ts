@@ -63,7 +63,7 @@ async function isInvalidSymbol(res: Response): Promise<boolean> {
   }
 }
 
-async function fetchQuote(fetcher: typeof fetch, pair: string): Promise<Lookup> {
+export async function fetchQuote(fetcher: typeof fetch, pair: string): Promise<Lookup> {
   try {
     const res = await fetcher(`${BINANCE_MARKET_DATA_URL}?symbol=${pair}`, {
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
