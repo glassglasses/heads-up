@@ -24,10 +24,11 @@ Active crypto and stock traders who want to stay in the conversation and still c
 
 1. The G2 microphone streams to Deepgram through a short-lived token from our backend.
 2. A local detector recognizes 100 crypto assets and 27 tokenized US stocks listed on Binance by their spoken names, and ignores ordinary words like "link" or "apple" unless a finance word is nearby (97.0% precision, 91.4% recall on 60 annotated sentences).
-3. A card shows the Binance price and 24h change, then one line on why it moved, written by Claude Haiku 5.5 from recent headlines and required to cite one of them.
-4. Tap, confirm, and a MARKET order is placed on Binance Spot Testnet. Lost responses are polled, never blindly resent.
+3. A card shows the Binance price and 24h change with a 24-hour chart, then one line on why it moved, written by Claude Haiku 5.5 from recent headlines and required to cite one of them. If the testnet account holds the asset, the card adds the PnL.
+4. Tap, confirm, and a MARKET order is placed on Binance Spot Testnet ($25, $50 or $100, set on the phone). Lost responses are polled, never blindly resent.
+5. From the phone, a recent card can be shared to a Telegram group with its Binance price.
 
-Read and write: the read is automatic (zero taps), the write is two taps with a smart default amount. Privacy: on-demand listening mode, visible microphone state, no audio stored.
+Read and write: the read is automatic (zero taps), the write is two taps with an amount chosen once on the phone. Privacy: on-demand listening mode, visible microphone state, no audio stored.
 
 ## Safety
 
