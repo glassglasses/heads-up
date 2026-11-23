@@ -68,11 +68,9 @@ describe('POST /share', () => {
 
   it('limits shares per minute across pairs', async () => {
     const pairs = ['SOLUSDT', 'BTCUSDT', 'ETHUSDT', 'XRPUSDT', 'DOGEUSDT', 'ADAUSDT', 'BNBUSDT'];
-    const statuses: number[] = [];
-    for (const pair of pairs.slice(0, MAX_SHARES_PER_MINUTE + 1)) {
-      statuses.push((await share({ pair })).status);
-    }
-    expect(statuses.at(-1)).toBe(429);
+    let last: Response | null = null;
+    for (const pair of pairs.slice(0, MAX_SHARES_PER_MINUTE + 1)) last = await share({ pair });
+    expect([last?.status, await last?.json()]).toEqual([429, { error: 'share_rate_limited' }]);
   });
 
   it('shares the same pair at most once per cooldown', async () => {
@@ -81,6 +79,18 @@ describe('POST /share', () => {
     clock = PAIR_COOLDOWN_MS;
     const later = await share({ pair: 'SOLUSDT' });
     expect([again.status, later.status, sent.length]).toEqual([429, 200, 2]);
+  });
+
+  it('lets parallel requests for one pair post once', async () => {
+    const results = await Promise.all([share({ pair: 'SOLUSDT' }), share({ pair: 'SOLUSDT' })]);
+    expect([results.map((r) => r.status).sort(), sent.length]).toEqual([[200, 429], 1]);
+  });
+
+  it('allows a retry right after a failed send', async () => {
+    telegram = () => Response.json({ ok: false }, { status: 500 });
+    await share({ pair: 'SOLUSDT' });
+    telegram = () => Response.json({ ok: true });
+    expect((await share({ pair: 'SOLUSDT' })).status).toBe(200);
   });
 
   it('keeps significant digits for very small prices', async () => {

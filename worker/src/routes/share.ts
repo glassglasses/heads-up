@@ -61,8 +61,14 @@ export function shareRoute(options: { fetch: typeof fetch; now: () => number }) 
       return c.json({ error: 'share_cooldown' }, 429);
     }
     if (!takeShareSlot()) return c.json({ error: 'share_rate_limited' }, 429);
+    // Reserved before the network calls so parallel requests for one pair cannot all pass.
+    lastShared.set(asset.pair, options.now());
+    const release = () => lastShared.delete(asset.pair);
     const lookup = await fetchQuote(options.fetch, asset.pair);
-    if ('error' in lookup) return c.json({ error: 'market_upstream' }, 502);
+    if ('error' in lookup) {
+      release();
+      return c.json({ error: 'market_upstream' }, 502);
+    }
     try {
       const res = await options.fetch(`${TELEGRAM_API_URL}/bot${token}/sendMessage`, {
         method: 'POST',
@@ -77,13 +83,14 @@ export function shareRoute(options: { fetch: typeof fetch; now: () => number }) 
       const sent = (await res.json().catch(() => null)) as { ok?: unknown } | null;
       if (!res.ok || sent?.ok !== true) {
         console.error('telegram sendMessage failed', res.status);
+        release();
         return c.json({ error: 'share_upstream' }, 502);
       }
     } catch (err) {
       console.error('telegram sendMessage error', err instanceof Error ? err.name : 'unknown');
+      release();
       return c.json({ error: 'share_upstream' }, 502);
     }
-    lastShared.set(asset.pair, options.now());
     return c.json({ shared: true });
   });
 
