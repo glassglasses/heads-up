@@ -286,7 +286,11 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
   let shown: readonly PhoneCard[] = [];
 
   const shareButton = (card: PhoneCard) => {
-    const button = el('button', { type: 'button', textContent: 'Share to Telegram' });
+    const button = el('button', {
+      type: 'button',
+      textContent: 'Share to Telegram',
+      disabled: sharing.has(card.id),
+    });
     button.addEventListener('click', () => {
       if (!shareHandler || sharing.has(card.id)) return;
       sharing.add(card.id);
@@ -323,10 +327,13 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
 
   const renderHistory = () => {
     const wanted = shown.map(tileFor);
-    const current = Array.from(historyList.children);
-    // Moving a node drops its focus, so the list is only reordered when it actually changed.
-    if (wanted.length !== current.length || wanted.some((li, i) => li !== current[i])) {
-      historyList.replaceChildren(...wanted);
+    const keep = new Set<Element>(wanted);
+    for (const li of Array.from(historyList.children)) if (!keep.has(li)) li.remove();
+    // Moving a node drops its focus, so tiles already in place are never re-inserted.
+    let cursor = historyList.firstElementChild;
+    for (const li of wanted) {
+      if (li === cursor) cursor = cursor.nextElementSibling;
+      else historyList.insertBefore(li, cursor);
     }
     emptyHistory.hidden = shown.length > 0;
   };

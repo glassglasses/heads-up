@@ -36,6 +36,22 @@ describe('mountPhoneScreen tiles', () => {
     ]);
   });
 
+  it('keeps focus on a tile when a new card is added above it', () => {
+    phone.setHistory([sol]);
+    const button = shareButtonOf('SOL');
+    button.focus();
+    phone.setHistory([btc, sol]);
+    expect([document.activeElement === button, tileOf('BTC') !== undefined]).toEqual([true, true]);
+  });
+
+  it('drops evicted tiles and keeps the newest first', () => {
+    phone.setHistory([sol]);
+    phone.setHistory([btc]);
+    expect(Array.from(root.querySelectorAll('.tile .symbol')).map((s) => s.textContent)).toEqual([
+      'BTC',
+    ]);
+  });
+
   it('shows a failed quote as unavailable', () => {
     phone.setHistory([sol]);
     phone.setQuote('c1', null);
