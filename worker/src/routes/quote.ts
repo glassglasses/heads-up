@@ -14,7 +14,9 @@ const UPSTREAM_TIMEOUT_MS = 5_000;
 const PAIR_PATTERN = /^[A-Z0-9]{2,20}USDT$/;
 const BINANCE_BAD_REQUEST = 400;
 const BINANCE_INVALID_SYMBOL = -1121;
+const KLINE_OPEN_TIME_INDEX = 0;
 const KLINE_OPEN_INDEX = 1;
+const DAY_MS = 24 * 3_600_000;
 const KLINE_HIGH_INDEX = 2;
 const KLINE_LOW_INDEX = 3;
 const KLINE_CLOSE_INDEX = 4;
@@ -106,22 +108,37 @@ function candleOf(row: unknown): Candle | null {
   return [open, high, low, close];
 }
 
-async function fetchHistory(
-  fetcher: typeof fetch,
-  pair: string,
-): Promise<{ spark: number[]; candles: Candle[] } | null> {
+// Binance skips hours without trades, so 25 rows can cover more than 24 h on an illiquid pair.
+function coversOneDay(rows: unknown[]): boolean {
+  const opens = rows.map((row) => (Array.isArray(row) ? row[KLINE_OPEN_TIME_INDEX] : null));
+  if (!opens.every((t): t is number => typeof t === 'number' && Number.isFinite(t))) return false;
+  const ascending = opens.every((t, i) => i === 0 || t > (opens[i - 1] ?? t));
+  const span = (opens.at(-1) ?? 0) - (opens[0] ?? 0);
+  return ascending && span <= DAY_MS;
+}
+
+type History = { spark?: number[]; candles?: Candle[] };
+
+async function fetchHistory(fetcher: typeof fetch, pair: string): Promise<History> {
   try {
     const url = `${BINANCE_KLINES_URL}?symbol=${pair}&interval=1h&limit=${SPARK_POINTS}`;
     const res = await fetcher(url, { signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
-    if (!res.ok) return null;
+    if (!res.ok) return {};
     const rows: unknown = await res.json();
-    if (!Array.isArray(rows) || rows.length < 2) return null;
+    if (!Array.isArray(rows) || rows.length < 2 || !coversOneDay(rows)) return {};
+    const closes = rows.map((row: unknown) =>
+      Array.isArray(row) ? decimal(row[KLINE_CLOSE_INDEX]) : null,
+    );
     const candles = rows.map(candleOf);
-    if (candles.some((c) => c === null)) return null;
-    const valid = candles as Candle[];
-    return { spark: valid.map((c) => c[3]), candles: valid.slice(-CANDLE_COUNT) };
+    // Each part is checked on its own: a bad high or low only drops the candles.
+    return {
+      ...(closes.every((c) => c !== null && c > 0) ? { spark: closes as number[] } : {}),
+      ...(candles.every((c) => c !== null)
+        ? { candles: (candles as Candle[]).slice(-CANDLE_COUNT) }
+        : {}),
+    };
   } catch {
-    return null;
+    return {};
   }
 }
 
@@ -143,7 +160,7 @@ export function quoteRoute(fetcher: typeof fetch, now: () => number) {
     if ('error' in result) {
       return c.json({ error: result.error }, result.error === 'unknown_pair' ? 404 : 502);
     }
-    const quote = history ? { ...result.quote, ...history } : result.quote;
+    const quote = { ...result.quote, ...history };
     cache.set(pair, quote);
     return c.json(quote);
   });

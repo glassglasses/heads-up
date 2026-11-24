@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { candlesticks, isCandle, type Candle } from './candles.ts';
+import { MIN_BODY_HEIGHT, candlesticks, isCandle, type Candle } from './candles.ts';
 
 const box = { width: 104, height: 54, padding: 2 };
 const rising: Candle = [10, 20, 10, 15];
@@ -18,7 +18,7 @@ describe('candlesticks', () => {
 
   it('places the body between open and close', () => {
     const bar = candlesticks([rising, falling], box)?.bars[0];
-    expect([bar?.bodyTop, bar?.bodyHeight]).toEqual([19, 16]);
+    expect([bar?.bodyTop, bar?.bodyHeight]).toEqual([19, 17]);
   });
 
   it('centres each body on its wick with an odd width', () => {
@@ -29,9 +29,9 @@ describe('candlesticks', () => {
     ]);
   });
 
-  it('keeps a 1 px body when open equals close', () => {
-    const bar = candlesticks([[10, 12, 8, 10], rising], box)?.bars[0];
-    expect(bar?.bodyHeight).toBe(1);
+  it('grows a tiny body around its price so a falling one can still be hollow', () => {
+    const bar = candlesticks([[10, 20, 5, 9.9], rising], box)?.bars[0];
+    expect([bar?.bodyHeight, bar?.bodyTop]).toEqual([MIN_BODY_HEIGHT, 35]);
   });
 
   it('puts the reference line at the first open', () => {

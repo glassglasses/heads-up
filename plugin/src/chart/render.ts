@@ -8,8 +8,6 @@ const DASH = [4, 6];
 const OFF = '#000';
 const LINE = '#fff';
 const REFERENCE = '#555';
-// Below this a hollow outline would look filled anyway.
-const MIN_HOLLOW_HEIGHT = 3;
 
 /**
  * Draws hourly candles as a PNG for `updateImageRawData`; `null` gives a blank image.
@@ -37,11 +35,11 @@ export async function renderCandles(candles: readonly Candle[] | null): Promise<
     ctx.setLineDash([]);
     ctx.fillStyle = LINE;
     for (const bar of geometry.bars) {
-      const bodyBottom = bar.bodyTop + bar.bodyHeight;
+      const belowBody = bar.bodyTop + bar.bodyHeight;
       // Wick above and below the body only, so a hollow body stays empty inside.
-      ctx.fillRect(bar.wickX, bar.highY, 1, bar.bodyTop - bar.highY);
-      ctx.fillRect(bar.wickX, bodyBottom, 1, bar.lowY - bodyBottom + 1);
-      if (bar.rising || bar.bodyHeight < MIN_HOLLOW_HEIGHT) {
+      ctx.fillRect(bar.wickX, bar.highY, 1, Math.max(0, bar.bodyTop - bar.highY));
+      ctx.fillRect(bar.wickX, belowBody, 1, Math.max(0, bar.lowY - belowBody + 1));
+      if (bar.rising) {
         ctx.fillRect(bar.x, bar.bodyTop, bar.width, bar.bodyHeight);
       } else {
         ctx.strokeStyle = LINE;

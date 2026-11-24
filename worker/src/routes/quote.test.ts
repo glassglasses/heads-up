@@ -95,7 +95,28 @@ describe('GET /quote/:pair', () => {
       ),
     );
     const body = (await (await get('SOLUSDT')).json()) as Record<string, unknown>;
-    expect('candles' in body).toBe(false);
+    expect(['candles' in body, 'spark' in body]).toEqual([false, true]);
+  });
+
+  it('drops the history when the hours are out of order or span more than a day', async () => {
+    const gap = [klines[0], [1 + 25 * 3_600_000, '170.5', '188.0', '170.0', '187.4', '1']];
+    const backwards = [klines[1], klines[0]];
+    const bodies: Record<string, unknown>[] = [];
+    for (const rows of [gap, backwards]) {
+      fetcher.mockImplementation((input) =>
+        Promise.resolve(
+          String(input).startsWith(BINANCE_KLINES_URL)
+            ? Response.json(rows)
+            : Response.json(ticker),
+        ),
+      );
+      clock += QUOTE_TTL_MS + 1;
+      bodies.push((await (await get('SOLUSDT')).json()) as Record<string, unknown>);
+    }
+    expect(bodies.map((b) => ['spark' in b, 'candles' in b])).toEqual([
+      [false, false],
+      [false, false],
+    ]);
   });
 
   it('keeps the newest 24 candles out of the 25 klines', async () => {

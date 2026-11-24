@@ -12,7 +12,7 @@ export interface CandleBar {
   highY: number;
   lowY: number;
   bodyTop: number;
-  /** At least 1 px, so a candle that opened and closed at the same price still shows. */
+  /** Rows bodyTop..bodyTop+bodyHeight-1; at least 3 so a falling body can be drawn hollow. */
   bodyHeight: number;
   rising: boolean;
 }
@@ -25,6 +25,7 @@ export interface CandleGeometry {
 
 const BODY_SHARE = 0.6;
 const MIN_BODY_WIDTH = 3;
+export const MIN_BODY_HEIGHT = 3;
 
 export function isCandle(c: readonly number[]): boolean {
   if (c.length !== 4 || !c.every((v) => Number.isFinite(v) && v > 0)) return false;
@@ -45,15 +46,16 @@ export function candlesticks(candles: readonly Candle[], box: Box): CandleGeomet
   const bars = candles.map(([open, high, low, close], i) => {
     const wickX = Math.round(box.padding + slot * (i + 0.5));
     const top = yOf(Math.max(open, close));
-    const bottom = yOf(Math.min(open, close));
+    const exact = yOf(Math.min(open, close)) - top + 1;
+    const grown = Math.max(0, MIN_BODY_HEIGHT - exact);
     return {
       x: wickX - (width - 1) / 2,
       width,
       wickX,
       highY: yOf(high),
       lowY: yOf(low),
-      bodyTop: top,
-      bodyHeight: Math.max(1, bottom - top),
+      bodyTop: top - Math.floor(grown / 2),
+      bodyHeight: exact + grown,
       rising: close >= open,
     };
   });
