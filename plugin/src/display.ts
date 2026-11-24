@@ -37,6 +37,9 @@ const TEXT_IDS: Record<Part, { id: number; name: string }> = {
 const CHART_ID = 4;
 const CHART_NAME = 'chart';
 const PARTS: readonly Part[] = ['status', 'body', 'hint'];
+// The SDK does not say an empty upgrade clears a container, so a blank part is sent as a space.
+const BLANK = ' ';
+const drawn = (text: string) => (text === '' ? BLANK : text);
 
 export interface Display {
   show(screen: Screen): void;
@@ -59,7 +62,7 @@ function bar(part: Part, yPosition: number, content: string): TextContainerPrope
     paddingLength: BAR_PADDING,
     containerID: TEXT_IDS[part].id,
     containerName: TEXT_IDS[part].name,
-    content,
+    content: drawn(content),
     textColor: DIM_TEXT,
     isEventCapture: 0,
   });
@@ -77,7 +80,7 @@ function page(initial: Screen, chartArea: ChartArea) {
     paddingLength: FRAME_PADDING,
     containerID: TEXT_IDS.body.id,
     containerName: TEXT_IDS.body.name,
-    content: initial.body,
+    content: drawn(initial.body),
     isEventCapture: 1,
   });
   const chart = new ImageContainerProperty({
@@ -115,13 +118,17 @@ export async function createDisplay(
   }
 
   let pending: Screen = initial;
-  const rendered: Screen = { ...initial };
+  const rendered: Screen = {
+    status: drawn(initial.status),
+    body: drawn(initial.body),
+    hint: drawn(initial.hint),
+  };
   let timer: ReturnType<typeof setTimeout> | null = null;
 
   const flush = async () => {
-    const screen = pending;
     for (const part of PARTS) {
-      const content = screen[part];
+      // Read per part: a screen shown during this flush replaces what is still to be written.
+      const content = drawn(pending[part]);
       if (content === rendered[part]) continue;
       const ok = await bridge.textContainerUpgrade(
         new TextContainerUpgrade({

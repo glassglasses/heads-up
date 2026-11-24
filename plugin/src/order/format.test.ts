@@ -74,4 +74,22 @@ describe('formatOrder', () => {
       true,
     ]);
   });
+
+  it('keeps every order screen within the frame and moves the retry hint to the bar', () => {
+    const fill = {
+      pair: 'SOLUSDT',
+      qty: 123456.123456,
+      avgPrice: 0.0000123,
+      quoteSpent: 100,
+      partial: true,
+    };
+    const screens = [
+      formatScreen({ kind: 'filled', card, fill, earlier: true }),
+      formatScreen({ kind: 'unknown', card }),
+      formatScreen({ kind: 'submitting', card }),
+    ];
+    const widest = Math.max(...screens.flatMap((s) => s.body.split('\n').map((l) => l.length)));
+    const failed = formatScreen({ kind: 'failed', card, reason: 'insufficient balance' });
+    expect([widest <= BODY_CHARS, failed.hint]).toEqual([true, 'tap to close, tap again to retry']);
+  });
 });
