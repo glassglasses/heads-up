@@ -14,6 +14,7 @@ import {
   type QuoteView,
 } from '../cards/format.ts';
 import { createHistoryCursor } from '../cards/history-cursor.ts';
+import type { Candle } from '../chart/candles.ts';
 import type { ChartSink } from '../chart/glasses-chart.ts';
 import type { Gesture } from '../input.ts';
 import type { LatencyTracker } from '../latency.ts';
@@ -27,7 +28,7 @@ export const LISTEN_WINDOW_MS = 10_000;
 
 export interface HeadsUpDeps {
   display: { show(screen: Screen): void };
-  chart?: ChartSink;
+  chart?: ChartSink<readonly Candle[]>;
   mode?: ListeningMode;
   stt: SttProvider;
   matcher: Matcher;
@@ -105,7 +106,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
       return;
     }
     const quote = quotes.get(card.id);
-    deps.chart?.show(quote?.status === 'ready' ? (quote.quote.spark ?? null) : null);
+    deps.chart?.show(quote?.status === 'ready' ? (quote.quote.candles ?? null) : null);
     deps.display.show(
       formatCard({
         asset: card,

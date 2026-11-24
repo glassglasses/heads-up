@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OrderRequest, OrderResult, WhyResult } from '../api.ts';
 import type { CardTimers } from '../cards/controller.ts';
 import type { Holding, QuoteView } from '../cards/format.ts';
+import type { Candle } from '../chart/candles.ts';
 import type { SttHandlers } from '../stt/provider.ts';
 import { screenText } from '../screen.ts';
 import { createScriptedStt, type ScriptedStt } from '../stt/scripted.ts';
@@ -812,7 +813,9 @@ describe('createHeadsUp chart', () => {
     const stt = createScriptedStt();
     const app = createHeadsUp({
       display: { show: () => {} },
-      chart: { show: (values) => charts.push(values ? values.join(',') : null) },
+      chart: {
+        show: (candles) => charts.push(candles ? candles.map((c) => c[3]).join(',') : null),
+      },
       stt,
       matcher: createMatcher(assets),
       api: {
@@ -820,7 +823,11 @@ describe('createHeadsUp chart', () => {
         getQuote: () =>
           pending
             ? new Promise(() => {})
-            : Promise.resolve({ price: 2, changePercent: 1, ...(spark ? { spark } : {}) }),
+            : Promise.resolve({
+                price: 2,
+                changePercent: 1,
+                ...(spark ? { candles: spark.map((v): Candle => [v, v, v, v]) } : {}),
+              }),
       },
       orderUsd: 50,
       setMic: () => Promise.resolve(true),
@@ -833,7 +840,7 @@ describe('createHeadsUp chart', () => {
     return { app, charts };
   }
 
-  it('draws the 24 h closes of the shown card', async () => {
+  it('draws the 24 h candles of the shown card', async () => {
     const { charts } = await chartedApp([1, 2]);
     expect(charts.at(-1)).toBe('1,2');
   });

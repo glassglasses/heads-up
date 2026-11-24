@@ -53,6 +53,10 @@ describe('GET /quote/:pair', () => {
       low: 170.5,
       closeTime: 1795450000000,
       spark: [170.5, 187.4],
+      candles: [
+        [170, 171, 169, 170.5],
+        [170.5, 188, 170, 187.4],
+      ],
     });
     expect(fetcher.mock.calls[0]?.[0]).toBe(`${BINANCE_MARKET_DATA_URL}?symbol=SOLUSDT`);
     expect(fetcher.mock.calls[1]?.[0]).toBe(
@@ -67,7 +71,7 @@ describe('GET /quote/:pair', () => {
         : Promise.resolve(Response.json(ticker)),
     );
     const body = (await (await get('SOLUSDT')).json()) as Record<string, unknown>;
-    expect([body.price, 'spark' in body]).toEqual([187.4, false]);
+    expect([body.price, 'spark' in body, 'candles' in body]).toEqual([187.4, false, false]);
   });
 
   it('drops 24 h closes with a malformed row', async () => {
@@ -79,7 +83,51 @@ describe('GET /quote/:pair', () => {
       ),
     );
     const body = (await (await get('SOLUSDT')).json()) as Record<string, unknown>;
-    expect('spark' in body).toBe(false);
+    expect(['spark' in body, 'candles' in body]).toEqual([false, false]);
+  });
+
+  it('drops the history when a candle is inconsistent', async () => {
+    fetcher.mockImplementation((input) =>
+      Promise.resolve(
+        String(input).startsWith(BINANCE_KLINES_URL)
+          ? Response.json([...klines, [2, '180', '179', '170', '185', '1']])
+          : Response.json(ticker),
+      ),
+    );
+    const body = (await (await get('SOLUSDT')).json()) as Record<string, unknown>;
+    expect(['candles' in body, 'spark' in body]).toEqual([false, true]);
+  });
+
+  it('drops the history when the hours are out of order or span more than a day', async () => {
+    const gap = [klines[0], [1 + 25 * 3_600_000, '170.5', '188.0', '170.0', '187.4', '1']];
+    const backwards = [klines[1], klines[0]];
+    const bodies: Record<string, unknown>[] = [];
+    for (const rows of [gap, backwards]) {
+      fetcher.mockImplementation((input) =>
+        Promise.resolve(
+          String(input).startsWith(BINANCE_KLINES_URL)
+            ? Response.json(rows)
+            : Response.json(ticker),
+        ),
+      );
+      clock += QUOTE_TTL_MS + 1;
+      bodies.push((await (await get('SOLUSDT')).json()) as Record<string, unknown>);
+    }
+    expect(bodies.map((b) => ['spark' in b, 'candles' in b])).toEqual([
+      [false, false],
+      [false, false],
+    ]);
+  });
+
+  it('keeps the newest 24 candles out of the 25 klines', async () => {
+    const rows = Array.from({ length: 25 }, (_, i) => [i, '1', '2', '1', String(1 + i / 100), '1']);
+    fetcher.mockImplementation((input) =>
+      Promise.resolve(
+        String(input).startsWith(BINANCE_KLINES_URL) ? Response.json(rows) : Response.json(ticker),
+      ),
+    );
+    const body = (await (await get('SOLUSDT')).json()) as { spark: number[]; candles: number[][] };
+    expect([body.spark.length, body.candles.length, body.candles[0]?.[3]]).toEqual([25, 24, 1.01]);
   });
 
   it('rejects malformed pairs without calling Binance', async () => {

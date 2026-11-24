@@ -1,18 +1,19 @@
-import { sparkline } from './sparkline.ts';
+import { candlesticks, type Candle } from './candles.ts';
 
 export const CHART_WIDTH = 288;
 export const CHART_HEIGHT = 80;
 const PADDING = 4;
-const LINE_WIDTH = 2;
-const DOT_RADIUS = 3;
 const DASH = [4, 6];
 // The glasses render 16 levels of green; black is off, so the background costs nothing.
 const OFF = '#000';
 const LINE = '#fff';
 const REFERENCE = '#555';
 
-/** Draws the series as a PNG for `updateImageRawData`; `null` gives a blank image. */
-export async function renderSparkline(values: readonly number[] | null): Promise<Uint8Array> {
+/**
+ * Draws hourly candles as a PNG for `updateImageRawData`; `null` gives a blank image.
+ * The display has one colour, so rising candles are filled and falling ones hollow.
+ */
+export async function renderCandles(candles: readonly Candle[] | null): Promise<Uint8Array> {
   const canvas = document.createElement('canvas');
   canvas.width = CHART_WIDTH;
   canvas.height = CHART_HEIGHT;
@@ -20,30 +21,30 @@ export async function renderSparkline(values: readonly number[] | null): Promise
   if (!ctx) throw new Error('2d canvas unavailable');
   ctx.fillStyle = OFF;
   ctx.fillRect(0, 0, CHART_WIDTH, CHART_HEIGHT);
-  const geometry = values
-    ? sparkline(values, { width: CHART_WIDTH, height: CHART_HEIGHT, padding: PADDING })
+  const geometry = candles
+    ? candlesticks(candles, { width: CHART_WIDTH, height: CHART_HEIGHT, padding: PADDING })
     : null;
   if (geometry) {
     ctx.strokeStyle = REFERENCE;
     ctx.lineWidth = 1;
     ctx.setLineDash(DASH);
     ctx.beginPath();
-    ctx.moveTo(PADDING, geometry.baselineY);
-    ctx.lineTo(CHART_WIDTH - PADDING, geometry.baselineY);
+    ctx.moveTo(PADDING, geometry.baselineY + 0.5);
+    ctx.lineTo(CHART_WIDTH - PADDING, geometry.baselineY + 0.5);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.strokeStyle = LINE;
-    ctx.lineWidth = LINE_WIDTH;
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    geometry.points.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
-    ctx.stroke();
-    const last = geometry.points.at(-1);
-    if (last) {
-      ctx.fillStyle = LINE;
-      ctx.beginPath();
-      ctx.arc(last.x, last.y, DOT_RADIUS, 0, 2 * Math.PI);
-      ctx.fill();
+    ctx.fillStyle = LINE;
+    for (const bar of geometry.bars) {
+      const belowBody = bar.bodyTop + bar.bodyHeight;
+      // Wick above and below the body only, so a hollow body stays empty inside.
+      ctx.fillRect(bar.wickX, bar.highY, 1, Math.max(0, bar.bodyTop - bar.highY));
+      ctx.fillRect(bar.wickX, belowBody, 1, Math.max(0, bar.lowY - belowBody + 1));
+      if (bar.rising) {
+        ctx.fillRect(bar.x, bar.bodyTop, bar.width, bar.bodyHeight);
+      } else {
+        ctx.strokeStyle = LINE;
+        ctx.strokeRect(bar.x + 0.5, bar.bodyTop + 0.5, bar.width - 1, bar.bodyHeight - 1);
+      }
     }
   }
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));

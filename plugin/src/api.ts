@@ -1,3 +1,4 @@
+import { isCandle, type Candle } from './chart/candles.ts';
 import type { Holding, QuoteView } from './cards/format.ts';
 
 export interface OrderFill {
@@ -121,6 +122,14 @@ function sparkOf(raw: unknown): number[] | null {
     : null;
 }
 
+function candlesOf(raw: unknown): Candle[] | null {
+  if (!Array.isArray(raw) || raw.length < 2 || raw.length > MAX_SPARK_POINTS) return null;
+  const valid = raw.every(
+    (c) => Array.isArray(c) && c.every((v) => typeof v === 'number') && isCandle(c as number[]),
+  );
+  return valid ? (raw as Candle[]) : null;
+}
+
 export function createApi(options: ApiOptions): Api {
   const fetcher = options.fetch ?? ((input, init) => fetch(input, init));
 
@@ -162,10 +171,12 @@ export function createApi(options: ApiOptions): Api {
         throw new Error(`/quote/${pair} returned an invalid quote`);
       }
       const spark = sparkOf(body.spark);
+      const candles = candlesOf(body.candles);
       return {
         price: body.price,
         changePercent: body.changePercent,
         ...(spark ? { spark } : {}),
+        ...(candles ? { candles } : {}),
       };
     },
     async getWhy(why) {

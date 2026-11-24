@@ -3,7 +3,7 @@ import { AudioInputSource, waitForEvenAppBridge } from '@evenrealities/even_hub_
 import { createApi } from './api.ts';
 import { createHeadsUp } from './app/heads-up.ts';
 import { createGlassesChart } from './chart/glasses-chart.ts';
-import { CHART_HEIGHT, CHART_WIDTH, renderSparkline } from './chart/render.ts';
+import { CHART_HEIGHT, CHART_WIDTH, renderCandles } from './chart/render.ts';
 import { formatIdle } from './cards/format.ts';
 import { ORDER_AMOUNTS, readConfig, storedOrderUsd } from './config.ts';
 import { DEMO_MARKER_PREFIX, demoRequested, playDemo } from './demo.ts';
@@ -94,7 +94,7 @@ async function main() {
   };
 
   const chart = createGlassesChart({
-    render: renderSparkline,
+    render: renderCandles,
     send: (image) => display.sendChart(image),
     onError: (err) => console.warn(err.message),
   });

@@ -8,7 +8,7 @@ const settle = async () => {
 function setup(send: (image: Uint8Array) => Promise<boolean> = () => Promise.resolve(true)) {
   const rendered: string[] = [];
   const errors: string[] = [];
-  const chart = createGlassesChart({
+  const chart = createGlassesChart<readonly number[]>({
     render: (values) => {
       rendered.push(values ? values.join(',') : 'blank');
       return Promise.resolve(new Uint8Array([1]));
