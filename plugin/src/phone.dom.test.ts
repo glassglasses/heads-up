@@ -1,0 +1,93 @@
+// @vitest-environment happy-dom
+import { beforeEach, describe, expect, it } from 'vitest';
+import { mountPhoneScreen, type PhoneCard, type PhoneScreen } from './phone.ts';
+
+const sol: PhoneCard = { id: 'c1', symbol: 'SOL', name: 'Solana', pair: 'SOLUSDT' };
+const btc: PhoneCard = { id: 'c2', symbol: 'BTC', name: 'Bitcoin', pair: 'BTCUSDT' };
+
+const flush = async () => {
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+};
+
+describe('mountPhoneScreen tiles', () => {
+  let root: HTMLElement;
+  let phone: PhoneScreen;
+
+  beforeEach(() => {
+    document.body.replaceChildren();
+    root = document.createElement('div');
+    document.body.append(root);
+    phone = mountPhoneScreen(root, { scripted: false, orderAmounts: [25, 50, 100] });
+  });
+
+  const tileOf = (symbol: string) =>
+    Array.from(root.querySelectorAll('.tile')).find((li) => li.textContent.includes(symbol));
+  const shareButtonOf = (symbol: string) =>
+    tileOf(symbol)?.querySelector('button') as HTMLButtonElement;
+
+  it('updates a tile in place when its quote arrives, keeping focus on its button', () => {
+    phone.setHistory([sol]);
+    const button = shareButtonOf('SOL');
+    button.focus();
+    phone.setQuote('c1', { price: 187.4, changePercent: 6.2, spark: [180, 187.4] });
+    expect([document.activeElement === button, tileOf('SOL')?.textContent]).toEqual([
+      true,
+      expect.stringContaining('187.40'),
+    ]);
+  });
+
+  it('keeps focus on a tile when a new card is added above it', () => {
+    phone.setHistory([sol]);
+    const button = shareButtonOf('SOL');
+    button.focus();
+    phone.setHistory([btc, sol]);
+    expect([document.activeElement === button, tileOf('BTC') !== undefined]).toEqual([true, true]);
+  });
+
+  it('drops evicted tiles and keeps the newest first', () => {
+    phone.setHistory([sol]);
+    phone.setHistory([btc]);
+    expect(Array.from(root.querySelectorAll('.tile .symbol')).map((s) => s.textContent)).toEqual([
+      'BTC',
+    ]);
+  });
+
+  it('shows a failed quote as unavailable', () => {
+    phone.setHistory([sol]);
+    phone.setQuote('c1', null);
+    expect(tileOf('SOL')?.textContent).toContain('Price unavailable');
+  });
+
+  it('ignores a quote for a card that is no longer listed', () => {
+    phone.setHistory([sol]);
+    phone.setHistory([btc]);
+    phone.setQuote('c1', { price: 187.4, changePercent: 6.2 });
+    expect(root.textContent).not.toContain('187.40');
+  });
+
+  it('sends one share while one is in flight, across list updates', async () => {
+    let calls = 0;
+    let finish: () => void = () => {};
+    phone.onShare(() => {
+      calls++;
+      return new Promise<void>((resolve) => (finish = resolve));
+    });
+    phone.setHistory([sol]);
+    shareButtonOf('SOL').click();
+    phone.setHistory([btc, sol]);
+    phone.setQuote('c1', { price: 187.4, changePercent: 6.2 });
+    shareButtonOf('SOL').click();
+    const disabledDuring = shareButtonOf('SOL').disabled;
+    finish();
+    await flush();
+    expect([calls, disabledDuring, shareButtonOf('SOL').disabled]).toEqual([1, true, false]);
+  });
+
+  it('renders asset names as text, never as markup', () => {
+    phone.setHistory([{ ...sol, name: '<img src=x onerror=alert(1)>' }]);
+    expect([root.querySelector('img'), tileOf('SOL')?.textContent]).toEqual([
+      null,
+      expect.stringContaining('<img src=x onerror=alert(1)>'),
+    ]);
+  });
+});

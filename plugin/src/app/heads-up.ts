@@ -39,7 +39,8 @@ export interface HeadsUpDeps {
   /** Called with the card history, newest first, whenever a new card appears. */
   onHistory?(cards: readonly Card[]): void;
   /** Called once a card's quote arrives, for the phone's recent cards. */
-  onQuote?(cardId: string, quote: QuoteView): void;
+  /** Called with `null` when the quote failed. Errors it throws never reach the glasses card. */
+  onQuote?(cardId: string, quote: QuoteView | null): void;
   onError?(error: Error): void;
   onWarning?(error: Error): void;
   latency?: LatencyTracker;
@@ -166,6 +167,14 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
       });
   };
 
+  const notifyQuote = (cardId: string, quote: QuoteView | null) => {
+    try {
+      deps.onQuote?.(cardId, quote);
+    } catch (err) {
+      deps.onWarning?.(asError(err));
+    }
+  };
+
   const loadQuote = (card: Card) => {
     quotes.set(card.id, { status: 'loading' });
     pruneQuotes();
@@ -173,13 +182,14 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
       .getQuote(card.pair)
       .then((quote) => {
         quotes.set(card.id, { status: 'ready', quote });
-        deps.onQuote?.(card.id, quote);
+        notifyQuote(card.id, quote);
         deps.latency?.reached('cardToPrice', card.id);
         loadWhy(card, quote.changePercent);
         loadPosition(card);
       })
       .catch((err: unknown) => {
         quotes.set(card.id, { status: 'error' });
+        notifyQuote(card.id, null);
         deps.latency?.abandon(card.id);
         deps.onWarning?.(asError(err));
       })
