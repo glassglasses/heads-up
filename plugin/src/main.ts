@@ -2,6 +2,7 @@ import { createMatcher, lexicon } from '@heads-up/detector';
 import { AudioInputSource, waitForEvenAppBridge } from '@evenrealities/even_hub_sdk';
 import { createApi } from './api.ts';
 import { createHeadsUp } from './app/heads-up.ts';
+import { ALERT_CHECK_MS, createAlertWatcher } from './alerts/watcher.ts';
 import { createGlassesChart } from './chart/glasses-chart.ts';
 import { CHART_HEIGHT, CHART_WIDTH, renderCandles } from './chart/render.ts';
 import { formatIdle } from './cards/format.ts';
@@ -130,6 +131,26 @@ async function main() {
 
   phone.onShare((card) => api.share(card.pair));
 
+  const alerts = createAlertWatcher({
+    getQuote: (pair) => api.getQuote(pair),
+    onChange: (pairs) => phone.setAlerts(pairs),
+    onError: (err) => console.warn(err.message),
+    onTrigger: (hit) => {
+      app.showAlert(hit);
+      api.shareAlert(hit.pair, hit.base).catch((err: unknown) => {
+        console.warn(err instanceof Error ? err.message : String(err));
+      });
+    },
+  });
+  const alertTimer = setInterval(() => void alerts.check(), ALERT_CHECK_MS);
+  phone.onAlert((card, arm) => {
+    if (!arm) {
+      alerts.disarm(card.pair);
+      return Promise.resolve();
+    }
+    return alerts.arm(card);
+  });
+
   phone.onOrderUsdChange((usd) => {
     app.setOrderUsd(usd);
     void bridge.setLocalStorage(AMOUNT_KEY, String(usd)).catch(() => {});
@@ -172,6 +193,7 @@ async function main() {
     if (scripted && demoRequested(window.location.search)) demoPending = true;
   } catch (err) {
     stopLatencyLog();
+    clearInterval(alertTimer);
     unsubscribe();
     app.stop();
     const message = err instanceof Error ? err.message : String(err);

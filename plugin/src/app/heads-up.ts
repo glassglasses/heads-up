@@ -1,4 +1,6 @@
 import type { Detection, Matcher } from '@heads-up/detector';
+import { formatAlert } from '../alerts/format.ts';
+import type { AlertHit } from '../alerts/watcher.ts';
 import type { Api } from '../api.ts';
 import {
   createCardController,
@@ -41,8 +43,7 @@ export interface HeadsUpDeps {
   onTranscript?(segment: TranscriptSegment): void;
   /** Called with the card history, newest first, whenever a new card appears. */
   onHistory?(cards: readonly Card[]): void;
-  /** Called once a card's quote arrives, for the phone's recent cards. */
-  /** Called with `null` when the quote failed. Errors it throws never reach the glasses card. */
+  /** A card's quote for the phone, `null` when it failed; errors it throws never reach the glasses. */
   onQuote?(cardId: string, quote: QuoteView | null): void;
   onError?(error: Error): void;
   onWarning?(error: Error): void;
@@ -61,6 +62,8 @@ export interface HeadsUp {
   setMode(mode: ListeningMode): void;
   /** Amount for the next confirm screen; an open confirm keeps the amount it shows. */
   setOrderUsd(usd: number): void;
+  /** Shows a triggered price alert until the next gesture; an order screen keeps priority. */
+  showAlert(hit: AlertHit): void;
   cards: CardController;
 }
 
@@ -91,6 +94,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
   let segmentAt: number | null = null;
   const timers = deps.timers ?? browserTimers;
   let orderView: OrderView | null = null;
+  let alertView: AlertHit | null = null;
   let orderUsd = deps.orderUsd;
 
   const render = () => {
@@ -98,6 +102,11 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
     if (orderView) {
       deps.chart?.show(null);
       deps.display.show(formatOrder(orderView));
+      return;
+    }
+    if (alertView) {
+      deps.chart?.show(null);
+      deps.display.show(formatAlert(alertView));
       return;
     }
     const history = cards.history();
@@ -386,8 +395,17 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
     sendPcm(chunk) {
       if (listening && !stopped) deps.stt.sendPcm(chunk);
     },
+    showAlert(hit) {
+      alertView = hit;
+      render();
+    },
     handleGesture(gesture) {
       if (stopped) return;
+      if (alertView && !orderView) {
+        alertView = null;
+        render();
+        return;
+      }
       if (gesture === 'tap') {
         onTap();
         return;

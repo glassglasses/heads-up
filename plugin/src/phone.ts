@@ -24,6 +24,10 @@ export interface PhoneScreen {
   /** Fills a recent card's tile with its price, 24h change and chart; `null` when it failed. */
   setQuote(cardId: string, quote: QuoteView | null): void;
   onShare(handler: (card: PhoneCard) => Promise<void>): void;
+  /** Arms (`true`) or cancels a +/-3% price alert for the card's asset. */
+  onAlert(handler: (card: PhoneCard, arm: boolean) => Promise<void>): void;
+  /** Pairs that have an alert running. */
+  setAlerts(pairs: readonly string[]): void;
 }
 
 export interface PhoneOptions {
@@ -99,7 +103,9 @@ const STYLES = `
   .spark polyline { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round;
     stroke-linecap: round; }
   .spark line { stroke: var(--muted); stroke-opacity: 0.6; stroke-width: 1; stroke-dasharray: 3 3; }
-  .tile button { grid-column: 1 / -1; justify-self: start; margin-top: 8px; padding: 7px 14px; min-height: 44px;
+  .tile-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .tile button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+  .tile button { padding: 7px 14px; min-height: 44px;
     font-size: 14px; background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
   .settings { display: grid; gap: 12px; }
   .setting { display: flex; align-items: center; justify-content: space-between; gap: 12px;
@@ -280,7 +286,14 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
   let modeHandler: ((mode: ListeningMode) => void) | null = null;
   let amountHandler: ((usd: number) => void) | null = null;
   let shareHandler: ((card: PhoneCard) => Promise<void>) | null = null;
+  let alertHandler: ((card: PhoneCard, arm: boolean) => Promise<void>) | null = null;
   const sharing = new Set<string>();
+  let alerted = new Set<string>();
+  const alertButtons = new Map<string, { pair: string; button: HTMLButtonElement }>();
+  const paintAlert = (button: HTMLButtonElement, on: boolean) => {
+    button.textContent = on ? 'Alert set, cancel' : 'Alert +/-3%';
+    button.setAttribute('aria-pressed', String(on));
+  };
   // One tile per card, kept across updates so a tap in progress and keyboard focus survive.
   const tiles = new Map<string, { li: HTMLLIElement; quoteSlot: HTMLElement }>();
   let shown: readonly PhoneCard[] = [];
@@ -309,6 +322,28 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
     return button;
   };
 
+  const alertButton = (card: PhoneCard) => {
+    const button = el('button', { type: 'button' });
+    paintAlert(button, alerted.has(card.pair));
+    button.addEventListener('click', () => {
+      if (!alertHandler || button.disabled) return;
+      const arm = !alerted.has(card.pair);
+      button.disabled = true;
+      alertHandler(card, arm)
+        .then(() => {
+          shareStatus.textContent = arm
+            ? card.symbol + ': alert at +/-3% while the app runs'
+            : card.symbol + ' alert cancelled';
+        })
+        .catch((err: unknown) => {
+          shareStatus.textContent = err instanceof Error ? err.message : String(err);
+        })
+        .finally(() => (button.disabled = false));
+    });
+    alertButtons.set(card.id, { pair: card.pair, button });
+    return button;
+  };
+
   const tileFor = (card: PhoneCard) => {
     const existing = tiles.get(card.id);
     if (existing) return existing.li;
@@ -319,7 +354,7 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
         el('span', { className: 'name', textContent: card.name }),
       ]),
       quoteSlot,
-      shareButton(card),
+      el('div', { className: 'tile-actions' }, [shareButton(card), alertButton(card)]),
     ]);
     tiles.set(card.id, { li, quoteSlot });
     return li;
@@ -380,6 +415,7 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
       shown = cards.slice(0, HISTORY_ON_PHONE);
       const kept = new Set(shown.map((card) => card.id));
       for (const id of tiles.keys()) if (!kept.has(id)) tiles.delete(id);
+      for (const id of alertButtons.keys()) if (!kept.has(id)) alertButtons.delete(id);
       renderHistory();
     },
     setQuote(cardId, quote) {
@@ -390,6 +426,13 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
     },
     onShare(handler) {
       shareHandler = handler;
+    },
+    onAlert(handler) {
+      alertHandler = handler;
+    },
+    setAlerts(pairs) {
+      alerted = new Set(pairs);
+      for (const { pair, button } of alertButtons.values()) paintAlert(button, alerted.has(pair));
     },
   };
 }
