@@ -11,8 +11,9 @@ const UPSTREAM_TIMEOUT_MS = 5_000;
 const CHAT_ID = /^-?\d{1,20}$/;
 // The plugin fires at 3%; the backend quote may lag a little, so it accepts a bit less.
 export const ALERT_MIN_MOVE_PERCENT = 2.5;
-// The start price comes from the client: bounding the move keeps the message believable.
-export const ALERT_MAX_MOVE_PERCENT = 50;
+// The start price comes from the client and cannot be checked: a tight bound limits how far
+// a forged one can push the posted "since" figure.
+export const ALERT_MAX_MOVE_PERCENT = 15;
 
 const byPair = new Map<string, LexiconAsset>(lexicon.map((asset) => [asset.pair, asset]));
 
@@ -86,7 +87,9 @@ export function shareRoute(options: { fetch: typeof fetch; now: () => number }) 
     if (sharedAt !== undefined && options.now() - sharedAt < PAIR_COOLDOWN_MS) {
       return c.json({ error: 'share_cooldown' }, 429);
     }
-    if (!takeShareSlot()) return c.json({ error: 'share_rate_limited' }, 429);
+    // Shares take a slot up front; alerts only once Binance confirms the move, so refused
+    // alerts cannot use up the group's budget.
+    if (!isAlert && !takeShareSlot()) return c.json({ error: 'share_rate_limited' }, 429);
     // Reserved before the network calls so parallel requests for one pair cannot all pass.
     lastShared.set(cooldownKey, options.now());
     const release = () => lastShared.delete(cooldownKey);
@@ -101,6 +104,10 @@ export function shareRoute(options: { fetch: typeof fetch; now: () => number }) 
       if (move < ALERT_MIN_MOVE_PERCENT || move > ALERT_MAX_MOVE_PERCENT) {
         release();
         return c.json({ error: 'alert_not_triggered' }, 400);
+      }
+      if (!takeShareSlot()) {
+        release();
+        return c.json({ error: 'share_rate_limited' }, 429);
       }
       text = alertText(asset, lookup.quote, base);
     }

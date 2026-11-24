@@ -103,13 +103,20 @@ describe('POST /share', () => {
 
   it('refuses an alert whose move Binance does not confirm', async () => {
     const small = await share({ pair: 'SOLUSDT', alertBase: 186 });
-    const huge = await share({ pair: 'SOLUSDT', alertBase: 50 });
+    const huge = await share({ pair: 'SOLUSDT', alertBase: 150 });
     expect([small.status, huge.status, sent.length]).toEqual([400, 400, 0]);
   });
 
-  it('rejects a malformed alert start price', async () => {
-    const res = await share({ pair: 'SOLUSDT', alertBase: 'x' });
+  it.each(['x', null, 0, -5, 'Infinity'])('rejects the alert start price %j', async (alertBase) => {
+    const res = await share({ pair: 'SOLUSDT', alertBase });
     expect([res.status, sent.length]).toEqual([400, 0]);
+  });
+
+  it('does not let refused alerts use up the posts of the minute', async () => {
+    for (let i = 0; i < MAX_SHARES_PER_MINUTE + 2; i++) {
+      await share({ pair: 'SOLUSDT', alertBase: 1 });
+    }
+    expect((await share({ pair: 'SOLUSDT' })).status).toBe(200);
   });
 
   it('keeps alerts and shares on separate cooldowns', async () => {

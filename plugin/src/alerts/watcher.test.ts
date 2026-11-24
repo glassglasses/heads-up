@@ -69,4 +69,13 @@ describe('createAlertWatcher', () => {
     await watcher.check();
     expect([errors, hits.map((h) => h.symbol)]).toEqual([['no quote'], ['SOL']]);
   });
+
+  it('ignores a quote without a usable price instead of firing', async () => {
+    const prices: Record<string, number> = { SOLUSDT: 100 };
+    const { watcher, hits } = setup(prices);
+    await watcher.arm(sol);
+    prices.SOLUSDT = Number.NaN;
+    await watcher.check();
+    expect(hits).toEqual([]);
+  });
 });

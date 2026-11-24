@@ -36,6 +36,7 @@ export interface AlertWatcher {
 }
 
 const asError = (err: unknown) => (err instanceof Error ? err : new Error(String(err)));
+const usablePrice = (price: number) => Number.isFinite(price) && price > 0;
 
 export function createAlertWatcher(options: AlertWatcherOptions): AlertWatcher {
   const alerts = new Map<string, Alert>();
@@ -44,10 +45,13 @@ export function createAlertWatcher(options: AlertWatcherOptions): AlertWatcher {
 
   return {
     async arm(asset) {
-      if (!alerts.has(asset.pair) && alerts.size >= MAX_ALERTS) {
-        throw new Error(`at most ${String(MAX_ALERTS)} alerts at a time`);
-      }
+      const full = () => !alerts.has(asset.pair) && alerts.size >= MAX_ALERTS;
+      const tooMany = () => new Error(`at most ${String(MAX_ALERTS)} alerts at a time`);
+      if (full()) throw tooMany();
       const { price } = await options.getQuote(asset.pair);
+      if (!usablePrice(price)) throw new Error(`no usable price for ${asset.symbol}`);
+      // Checked again: other alerts may have been armed while this quote was loading.
+      if (full()) throw tooMany();
       alerts.set(asset.pair, { ...asset, base: price });
       changed();
     },
@@ -61,6 +65,7 @@ export function createAlertWatcher(options: AlertWatcherOptions): AlertWatcher {
         for (const alert of [...alerts.values()]) {
           try {
             const { price } = await options.getQuote(alert.pair);
+            if (!usablePrice(price)) continue;
             const movePercent = (price / alert.base - 1) * 100;
             // Skips an alert disarmed or re-armed while its quote was in flight.
             if (Math.abs(movePercent) < ALERT_PERCENT || alerts.get(alert.pair) !== alert) continue;

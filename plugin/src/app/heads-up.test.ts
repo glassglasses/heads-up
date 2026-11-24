@@ -193,6 +193,34 @@ describe('createHeadsUp price alert', () => {
       expect.stringContaining('SOL  Solana\n187.40 USD'),
     ]);
   });
+  it('closes the alert by itself and when a new card arrives', async () => {
+    const screens: string[] = [];
+    const pending: (() => void)[] = [];
+    const stt = createScriptedStt();
+    const app = createHeadsUp({
+      display: { show: (screen) => screens.push(screenText(screen)) },
+      stt,
+      matcher: createMatcher(assets),
+      api: { ...noOrders, getQuote: () => Promise.resolve({ price: 187.4, changePercent: 6.2 }) },
+      orderUsd: 50,
+      setMic: () => Promise.resolve(true),
+      timers: {
+        setTimeout: (run) => pending.push(run),
+        clearTimeout: () => {},
+      },
+    });
+    await app.start();
+    app.showAlert(hit);
+    pending.at(-1)?.();
+    const afterTimeout = screens.at(-1);
+    app.showAlert(hit);
+    stt.say('bitcoin');
+    await settle();
+    expect([afterTimeout?.startsWith('price alert'), screens.at(-1)]).toEqual([
+      false,
+      expect.stringContaining('BTC  Bitcoin'),
+    ]);
+  });
 });
 
 describe('createHeadsUp', () => {

@@ -181,6 +181,7 @@ async function main() {
     }
     if (gesture === 'exit') {
       stopLatencyLog();
+      clearInterval(alertTimer);
       app.stop();
       unsubscribe();
       return;
