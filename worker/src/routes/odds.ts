@@ -44,10 +44,21 @@ function parseList(raw: unknown): unknown[] | null {
   }
 }
 
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// Only the aliases the detector trusts without context: "one" or "dash" would match unrelated markets.
+const safeAliases = new Map<string, RegExp[]>(
+  lexicon.map((asset) => [
+    asset.pair,
+    asset.aliases
+      .filter((alias) => alias.risk === 'safe' && alias.text.trim() !== '')
+      .map((alias) => new RegExp(`\\b${escapeRegExp(alias.text.toLowerCase())}\\b`)),
+  ]),
+);
+
 function mentions(question: string, asset: LexiconAsset): boolean {
-  const words = question.toLowerCase();
-  const escaped = asset.symbol.toLowerCase().replace(/[^a-z0-9]/g, '');
-  return words.includes(asset.name.toLowerCase()) || new RegExp(`\\b${escaped}\\b`).test(words);
+  const text = question.toLowerCase();
+  return (safeAliases.get(asset.pair) ?? []).some((alias) => alias.test(text));
 }
 
 interface Candidate extends Odds {

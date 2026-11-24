@@ -230,6 +230,24 @@ describe('formatCard with Polymarket odds', () => {
   });
 });
 
+describe('formatCard odds without a why line', () => {
+  it('gives the odds two lines and keeps the spacer and the holding', () => {
+    const lines = formatCard({
+      asset: sol,
+      quote: { status: 'ready', quote: { price: 150, changePercent: -3 } },
+      odds: { question: 'Will Solana dip to $40 by December 31, 2026?', yes: 0.107 },
+      holding: { qty: 1, avgPrice: 100 },
+      listening: true,
+    }).body.split('\n');
+    expect(lines.slice(3)).toEqual([
+      '',
+      'Polymarket 11%: Will Solana dip to $40',
+      'by December 31, 2026?',
+      'PnL +50.00 USD   held 1 SOL',
+    ]);
+  });
+});
+
 describe('formatIdle', () => {
   it('tells the user how to start listening when paused', () => {
     expect(formatIdle(false).hint).toBe('Long press to listen');

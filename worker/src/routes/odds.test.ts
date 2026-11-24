@@ -79,9 +79,19 @@ describe('GET /odds/:pair', () => {
     expect((await get()).body).toEqual({ odds: null });
   });
 
-  it('matches the symbol as a whole word', async () => {
+  it('matches the ticker as a whole word', async () => {
     respond(search([market({ question: 'BTC above $90k on Dec 1?' })]));
     expect((await get()).body.odds).not.toBeNull();
+  });
+
+  it('ignores a name or ticker that only appears inside another word', async () => {
+    respond(search([market({ question: 'Will Bitcoinz list on Coinbase?' })]));
+    expect((await get()).body).toEqual({ odds: null });
+  });
+
+  it('gives no odds for an asset whose names are common words', async () => {
+    respond(search([market({ question: 'Will one country leave NATO in 2026?' })]));
+    expect((await get('ONEUSDT')).body).toEqual({ odds: null });
   });
 
   it('caches the answer per pair', async () => {
