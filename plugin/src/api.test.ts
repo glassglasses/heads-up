@@ -64,6 +64,18 @@ describe('createApi', () => {
     ]);
   });
 
+  it('reads Polymarket odds and rejects malformed ones', async () => {
+    const odds = { question: 'Will Bitcoin reach $100k?', yes: 0.34, url: 'x', endDate: 'y' };
+    const good = apiWith(Response.json({ odds }));
+    const none = apiWith(Response.json({ odds: null }));
+    const bad = apiWith(Response.json({ odds: { question: 'q', yes: 3 } }));
+    expect([await good.api.getOdds('BTCUSDT'), await none.api.getOdds('BTCUSDT')]).toEqual([
+      { question: 'Will Bitcoin reach $100k?', yes: 0.34 },
+      null,
+    ]);
+    await expect(bad.api.getOdds('BTCUSDT')).rejects.toThrow('invalid odds');
+  });
+
   it('shares a pair and explains a refusal', async () => {
     const ok = apiWith(Response.json({ shared: true }));
     await ok.api.share('SOLUSDT');

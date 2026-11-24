@@ -3,6 +3,7 @@ import type { CardAsset } from './controller.ts';
 import {
   BESIDE_CHART_CHARS,
   BODY_CHARS,
+  BODY_LINES,
   LINE_CHARS,
   formatCard,
   formatChange,
@@ -189,6 +190,43 @@ describe('formatCard', () => {
   it('leaves the hint bar empty without an action', () => {
     const screen = formatCard({ asset: sol, quote: { status: 'loading' }, listening: true });
     expect(screen.hint).toBe('');
+  });
+});
+
+describe('formatCard with Polymarket odds', () => {
+  const odds = { question: 'Will Solana dip to $40 by December 31, 2026?', yes: 0.107 };
+  const ready = { status: 'ready' as const, quote: { price: 150, changePercent: -3 } };
+
+  it('adds the market with its yes probability below the why line', () => {
+    const lines = formatCard({
+      asset: sol,
+      quote: ready,
+      why: 'Exchange outflows',
+      odds,
+      listening: true,
+    }).body.split('\n');
+    expect(lines.slice(3)).toEqual([
+      '',
+      'Exchange outflows',
+      'Polymarket 11%: Will Solana dip to $40',
+      'by December 31, 2026?',
+    ]);
+  });
+
+  it('never goes past the frame with a two-line why, odds and a holding', () => {
+    const lines = formatCard({
+      asset: sol,
+      quote: ready,
+      why: 'w '.repeat(60),
+      odds,
+      holding: { qty: 1, avgPrice: 100 },
+      listening: true,
+    }).body.split('\n');
+    expect([
+      lines.length,
+      lines.at(-1)?.startsWith('PnL'),
+      lines.some((l) => l.startsWith('Polymarket')),
+    ]).toEqual([BODY_LINES, true, true]);
   });
 });
 
