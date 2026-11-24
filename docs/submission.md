@@ -10,7 +10,7 @@ Hear an asset in a conversation, see its price and why it moved on your G2, buy 
 
 ## Track
 
-03 · Exchanges & Stocks (core integration: Binance market data and Binance Spot Testnet).
+03 · Exchanges & Stocks (core integration: Binance market data and Binance Spot Testnet). Also entered for the special prize, Best Telegram integration (shares and price alerts posted by a bot). Read-only Polymarket odds on each card add context from 02 · Crypto & DeFi.
 
 ## Problem
 
@@ -24,9 +24,10 @@ Active crypto and stock traders who want to stay in the conversation and still c
 
 1. The G2 microphone streams to Deepgram through a short-lived token from our backend.
 2. A local detector recognizes 100 crypto assets and 27 tokenized US stocks listed on Binance by their spoken names, and ignores ordinary words like "link" or "apple" unless a finance word is nearby (97.0% precision, 91.4% recall on 60 annotated sentences).
-3. A card shows the Binance price and 24h change with a 24-hour chart, then one line on why it moved, written by Claude Haiku 5.5 from recent headlines and required to cite one of them. If the testnet account holds the asset, the card adds the PnL.
-4. Tap, confirm, and a MARKET order is placed on Binance Spot Testnet ($25, $50 or $100, set on the phone). Lost responses are polled, never blindly resent.
-5. From the phone, a recent card can be shared to a Telegram group with its Binance price.
+3. A framed card shows the Binance price and 24h change next to 24 hourly candles (rising filled, falling hollow on the one-colour display), then one line on why it moved, written by Claude Haiku 5.5 from recent headlines and required to cite one of them. If the testnet account holds the asset, the card adds the PnL.
+4. The card also shows the live Polymarket market about the asset, read-only (Polymarket has no testnet), e.g. "Polymarket 11%: Will Solana dip to $40 by December 31, 2026?".
+5. Tap, confirm, and a MARKET order is placed on Binance Spot Testnet ($25, $50 or $100, set on the phone). Lost responses are polled, never blindly resent.
+6. From the phone, a recent card can be shared to a Telegram group with its Binance price, or watched with a +/-3% price alert: when it fires, the glasses show it and the bot posts it to the group. The backend writes every message itself from Binance numbers, so the public app key cannot make the bot post free text.
 
 Read and write: the read is automatic (zero taps), the write is two taps with an amount chosen once on the phone. Privacy: on-demand listening mode, visible microphone state, no audio stored.
 
@@ -41,7 +42,7 @@ The `asr` template from even-realities/evenhub-templates (MIT) and public open-s
 ## Feature requests (APIs we used)
 
 1. **Even Hub SDK**: built-in speech-to-text (or an official token pattern for third-party STT), so every voice plugin does not need its own backend.
-2. **Even Hub SDK**: documented frame rate and BLE latency for display updates, and a way to receive glasses events while the app is in the background (alerts are impossible today).
+2. **Even Hub SDK**: documented frame rate and BLE latency for display updates, and a way to receive glasses events while the app is in the background (our alerts only run while the app is open).
 3. **Even Hub simulator**: an automation endpoint to reload the page and to type into the WebView, so end-to-end tests can run unattended.
 4. **Binance Spot API**: idempotent `newClientOrderId` across filled orders (today it only blocks duplicates among open orders), so a client can retry an order safely.
 5. **Deepgram**: document how a browser passes a short-lived JWT in the WebSocket subprotocol.
