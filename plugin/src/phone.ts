@@ -21,8 +21,8 @@ export interface PhoneScreen {
   setOrderUsd(usd: number): void;
   onOrderUsdChange(handler: (usd: number) => void): void;
   setHistory(cards: readonly PhoneCard[]): void;
-  /** Fills a recent card's tile with its price, 24h change and chart. */
-  setQuote(cardId: string, quote: QuoteView): void;
+  /** Fills a recent card's tile with its price, 24h change and chart; `null` when it failed. */
+  setQuote(cardId: string, quote: QuoteView | null): void;
   onShare(handler: (card: PhoneCard) => Promise<void>): void;
 }
 
@@ -57,7 +57,7 @@ const STYLES = `
     color: var(--accent); border: 1px solid currentColor; border-radius: 4px; padding: 1px 6px; }
   .status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500;
     padding: 5px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border);
-    color: var(--muted); white-space: nowrap; max-width: 60%; overflow: hidden; text-overflow: ellipsis; }
+    color: var(--muted); max-width: 70%; overflow-wrap: anywhere; }
   .status::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%;
     background: currentColor; }
   .status-listening { color: var(--accent); border-color: rgba(60, 250, 68, 0.4); }
@@ -83,6 +83,7 @@ const STYLES = `
   .muted { color: var(--muted); font-size: 13px; margin: 0; }
   .tiles { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
   .tile { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; }
+  .tile-quote { display: contents; }
   .tile-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .symbol { font-weight: 700; margin-right: 6px; }
   .name { color: var(--muted); font-size: 14px; }
@@ -97,8 +98,8 @@ const STYLES = `
   .spark { grid-row: 1 / span 2; grid-column: 2; width: 112px; height: 40px; }
   .spark polyline { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round;
     stroke-linecap: round; }
-  .spark line { stroke: var(--border); stroke-width: 1; stroke-dasharray: 3 3; }
-  .tile button { grid-column: 1 / -1; justify-self: start; margin-top: 8px; padding: 7px 14px;
+  .spark line { stroke: var(--muted); stroke-opacity: 0.6; stroke-width: 1; stroke-dasharray: 3 3; }
+  .tile button { grid-column: 1 / -1; justify-self: start; margin-top: 8px; padding: 7px 14px; min-height: 44px;
     font-size: 14px; background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
   .settings { display: grid; gap: 12px; }
   .setting { display: flex; align-items: center; justify-content: space-between; gap: 12px;
@@ -164,13 +165,15 @@ function sparkChart(values: readonly number[], direction: Direction): SVGElement
   return chart;
 }
 
-function quoteLine(quote: QuoteView | undefined): HTMLElement {
-  if (!quote) return el('div', { className: 'quote muted', textContent: 'Loading price...' });
-  const price = formatPrice(quote.price);
-  const change = formatChange(quote.changePercent);
-  if (price === null) {
+function quoteLine(quote: QuoteView | null | undefined): HTMLElement {
+  if (quote === undefined) {
+    return el('div', { className: 'quote muted', textContent: 'Loading price...' });
+  }
+  const price = quote === null ? null : formatPrice(quote.price);
+  if (quote === null || price === null) {
     return el('div', { className: 'quote muted', textContent: 'Price unavailable' });
   }
+  const change = formatChange(quote.changePercent);
   const children: Node[] = [
     el('span', { className: 'price', textContent: price }),
     el('span', { className: 'unit', textContent: 'USDT' }),
@@ -277,23 +280,16 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
   let modeHandler: ((mode: ListeningMode) => void) | null = null;
   let amountHandler: ((usd: number) => void) | null = null;
   let shareHandler: ((card: PhoneCard) => Promise<void>) | null = null;
-  // The list is rebuilt on every new card; this keeps a share in flight from being sent twice.
   const sharing = new Set<string>();
-  const sharingButtons = new Map<string, HTMLButtonElement>();
-  const quotes = new Map<string, QuoteView>();
+  // One tile per card, kept across updates so a tap in progress and keyboard focus survive.
+  const tiles = new Map<string, { li: HTMLLIElement; quoteSlot: HTMLElement }>();
   let shown: readonly PhoneCard[] = [];
 
   const shareButton = (card: PhoneCard) => {
-    const button = el('button', {
-      type: 'button',
-      textContent: 'Share to Telegram',
-      disabled: sharing.has(card.id),
-    });
-    if (sharing.has(card.id)) sharingButtons.set(card.id, button);
+    const button = el('button', { type: 'button', textContent: 'Share to Telegram' });
     button.addEventListener('click', () => {
       if (!shareHandler || sharing.has(card.id)) return;
       sharing.add(card.id);
-      sharingButtons.set(card.id, button);
       button.disabled = true;
       shareStatus.textContent = 'Sharing ' + card.symbol + '...';
       shareHandler(card)
@@ -303,30 +299,35 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
         })
         .finally(() => {
           sharing.delete(card.id);
-          const current = sharingButtons.get(card.id);
-          sharingButtons.delete(card.id);
-          if (current) current.disabled = false;
+          button.disabled = false;
         });
     });
     return button;
   };
 
-  const tile = (card: PhoneCard) => {
-    const quote = quotes.get(card.id);
-    const chart = quote?.spark ? sparkChart(quote.spark, directionOf(quote.changePercent)) : null;
-    return el('li', { className: 'box tile' }, [
+  const tileFor = (card: PhoneCard) => {
+    const existing = tiles.get(card.id);
+    if (existing) return existing.li;
+    const quoteSlot = el('div', { className: 'tile-quote' }, [quoteLine(undefined)]);
+    const li = el('li', { className: 'box tile' }, [
       el('div', { className: 'tile-name' }, [
         el('span', { className: 'symbol', textContent: card.symbol }),
         el('span', { className: 'name', textContent: card.name }),
       ]),
-      ...(chart ? [chart] : []),
-      quoteLine(quote),
+      quoteSlot,
       shareButton(card),
     ]);
+    tiles.set(card.id, { li, quoteSlot });
+    return li;
   };
 
   const renderHistory = () => {
-    historyList.replaceChildren(...shown.map(tile));
+    const wanted = shown.map(tileFor);
+    const current = Array.from(historyList.children);
+    // Moving a node drops its focus, so the list is only reordered when it actually changed.
+    if (wanted.length !== current.length || wanted.some((li, i) => li !== current[i])) {
+      historyList.replaceChildren(...wanted);
+    }
     emptyHistory.hidden = shown.length > 0;
   };
 
@@ -347,6 +348,7 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
     setStatus(kind, text) {
       status.className = `status status-${kind}`;
       status.textContent = text;
+      status.title = text;
     },
     setTranscript(finalText, interimText) {
       finalEl.textContent = finalText.slice(-TRANSCRIPT_TAIL_CHARS);
@@ -370,13 +372,14 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
     setHistory(cards) {
       shown = cards.slice(0, HISTORY_ON_PHONE);
       const kept = new Set(shown.map((card) => card.id));
-      for (const id of quotes.keys()) if (!kept.has(id)) quotes.delete(id);
+      for (const id of tiles.keys()) if (!kept.has(id)) tiles.delete(id);
       renderHistory();
     },
     setQuote(cardId, quote) {
-      if (!shown.some((card) => card.id === cardId)) return;
-      quotes.set(cardId, quote);
-      renderHistory();
+      const tile = tiles.get(cardId);
+      if (!tile) return;
+      const chart = quote?.spark ? sparkChart(quote.spark, directionOf(quote.changePercent)) : null;
+      tile.quoteSlot.replaceChildren(...(chart ? [chart] : []), quoteLine(quote));
     },
     onShare(handler) {
       shareHandler = handler;

@@ -73,12 +73,61 @@ describe('createHeadsUp history', () => {
       setMic: () => Promise.resolve(true),
       timers: noTimers,
       newId: () => 'c1',
-      onQuote: (id, quote) => quotes.push(`${id}:${String(quote.price)}`),
+      onQuote: (id, quote) => quotes.push(`${id}:${String(quote?.price)}`),
     });
     await app.start();
     stt.say('solana');
     await settle();
     expect(quotes).toEqual(['c1:187.4']);
+  });
+
+  const quoteHookApp = (
+    getQuote: () => Promise<QuoteView>,
+    onQuote: (id: string, quote: QuoteView | null) => void,
+    screens: string[],
+  ) => {
+    const stt = createScriptedStt();
+    const app = createHeadsUp({
+      display: { show: (screen) => screens.push(screenText(screen)) },
+      stt,
+      matcher: createMatcher(assets),
+      api: { ...noOrders, getQuote },
+      orderUsd: 50,
+      setMic: () => Promise.resolve(true),
+      timers: noTimers,
+      newId: () => 'c1',
+      onQuote,
+      onWarning: () => {},
+    });
+    return { app, stt };
+  };
+
+  it('reports a failed quote as null', async () => {
+    const quotes: (QuoteView | null)[] = [];
+    const { app, stt } = quoteHookApp(
+      () => Promise.reject(new Error('down')),
+      (_id, quote) => quotes.push(quote),
+      [],
+    );
+    await app.start();
+    stt.say('solana');
+    await settle();
+    expect(quotes).toEqual([null]);
+  });
+
+  it('keeps the glasses card ready when the quote hook throws', async () => {
+    const screens: string[] = [];
+    const { app, stt } = quoteHookApp(
+      () => Promise.resolve({ price: 187.4, changePercent: 6.2 }),
+      () => {
+        throw new Error('phone broke');
+      },
+      screens,
+    );
+    await app.start();
+    stt.say('solana');
+    await settle();
+    expect(screens.at(-1)).toContain('187.40 USD');
   });
 });
 const settle = async () => {
