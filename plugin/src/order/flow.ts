@@ -1,11 +1,12 @@
-import type { Api, OrderFill } from '../api.ts';
+import { OrderRefusedError, type Api, type OrderFill } from '../api.ts';
 import type { Card, CardTimers } from '../cards/controller.ts';
+import type { Venue } from '../config.ts';
 
 export type OrderView =
-  | { kind: 'confirm'; card: Card; quoteUsd: number }
+  | { kind: 'confirm'; card: Card; quoteUsd: number; venue: Venue }
   | { kind: 'submitting'; card: Card }
   | { kind: 'checking'; card: Card }
-  | { kind: 'filled'; card: Card; fill: OrderFill; earlier: boolean }
+  | { kind: 'filled'; card: Card; fill: OrderFill; earlier: boolean; venue: Venue }
   | { kind: 'failed'; card: Card; reason: string }
   | { kind: 'unknown'; card: Card };
 
@@ -13,6 +14,8 @@ export interface OrderFlowOptions {
   api: Pick<Api, 'placeOrder' | 'pollOrder'>;
   /** Read when the confirm screen opens; that amount is the one sent. */
   quoteUsd(): number;
+  /** Read with the amount when the confirm screen opens. */
+  venue(): Venue;
   timers: CardTimers;
   onView(view: OrderView | null): void;
 }
@@ -35,9 +38,9 @@ const message = (err: unknown) => (err instanceof Error ? err.message : String(e
 
 export function createOrderFlow(options: OrderFlowOptions): OrderFlow {
   const attempts = new Map<string, number>();
-  const fills = new Map<string, OrderFill>();
-  // Until an attempt fails for sure, a retry reuses its order id, so it must show its amount.
-  const amounts = new Map<string, number>();
+  const fills = new Map<string, { fill: OrderFill; venue: Venue }>();
+  // Until an attempt fails for sure, a retry reuses its order id, so it keeps its amount and venue.
+  const pinned = new Map<string, { quoteUsd: number; venue: Venue }>();
   let view: OrderView | null = null;
   let timer: unknown = null;
   let session = 0;
@@ -66,58 +69,70 @@ export function createOrderFlow(options: OrderFlowOptions): OrderFlow {
   const finish = (card: Card, result: OrderView) => {
     if (result.kind === 'failed') {
       attempts.set(card.id, (attempts.get(card.id) ?? 1) + 1);
-      amounts.delete(card.id);
+      pinned.delete(card.id);
     }
-    if (result.kind === 'filled') fills.set(card.id, result.fill);
+    if (result.kind === 'filled') fills.set(card.id, { fill: result.fill, venue: result.venue });
     show(result);
     closeLater();
   };
 
-  const poll = (card: Card, clientOrderId: string, mySession: number, remaining: number) => {
+  const poll = (
+    card: Card,
+    venue: Venue,
+    clientOrderId: string,
+    mySession: number,
+    remaining: number,
+  ) => {
     timer = options.timers.setTimeout(() => {
       timer = null;
       options.api
-        .pollOrder(clientOrderId, card.pair)
+        .pollOrder(clientOrderId, card.pair, venue)
         .then((result) => {
           if (mySession !== session) return;
           if (result.status === 'filled')
-            finish(card, { kind: 'filled', card, fill: result.fill, earlier: false });
+            finish(card, { kind: 'filled', card, fill: result.fill, earlier: false, venue });
           else if (result.status === 'failed')
             finish(card, { kind: 'failed', card, reason: result.reason });
-          else if (remaining > 1) poll(card, clientOrderId, mySession, remaining - 1);
+          else if (remaining > 1) poll(card, venue, clientOrderId, mySession, remaining - 1);
           else finish(card, { kind: 'unknown', card });
         })
         .catch(() => {
           if (mySession !== session) return;
-          if (remaining > 1) poll(card, clientOrderId, mySession, remaining - 1);
+          if (remaining > 1) poll(card, venue, clientOrderId, mySession, remaining - 1);
           else finish(card, { kind: 'unknown', card });
         });
     }, POLL_INTERVAL_MS);
   };
 
-  const submit = (card: Card, quoteUsd: number) => {
+  const submit = (card: Card, quoteUsd: number, venue: Venue) => {
     clearTimer();
     const mySession = session;
     const attempt = attempts.get(card.id) ?? 1;
     const clientOrderId = `${card.id}-${attempt}`;
-    amounts.set(card.id, quoteUsd);
+    pinned.set(card.id, { quoteUsd, venue });
     show({ kind: 'submitting', card });
     options.api
-      .placeOrder({ cardId: card.id, attempt, pair: card.pair, quoteUsd })
+      .placeOrder({ cardId: card.id, attempt, pair: card.pair, quoteUsd, venue })
       .then((result) => {
         if (mySession !== session) return;
         if (result.status === 'filled')
-          finish(card, { kind: 'filled', card, fill: result.fill, earlier: false });
+          finish(card, { kind: 'filled', card, fill: result.fill, earlier: false, venue });
         else if (result.status === 'failed')
           finish(card, { kind: 'failed', card, reason: result.reason });
         else {
           show({ kind: 'checking', card });
-          poll(card, clientOrderId, mySession, MAX_POLLS);
+          poll(card, venue, clientOrderId, mySession, MAX_POLLS);
         }
       })
       .catch((err: unknown) => {
         if (mySession !== session) return;
-        finish(card, { kind: 'failed', card, reason: message(err) });
+        if (err instanceof OrderRefusedError) {
+          finish(card, { kind: 'failed', card, reason: message(err) });
+          return;
+        }
+        // The order may have been sent: keep its id and ask for its status instead of failing.
+        show({ kind: 'checking', card });
+        poll(card, venue, clientOrderId, mySession, MAX_POLLS);
       });
   };
 
@@ -127,15 +142,21 @@ export function createOrderFlow(options: OrderFlowOptions): OrderFlow {
       if (view === null) {
         const earlier = fills.get(card.id);
         if (earlier) {
-          show({ kind: 'filled', card, fill: earlier, earlier: true });
+          show({ kind: 'filled', card, ...earlier, earlier: true });
           closeLater();
           return;
         }
-        show({ kind: 'confirm', card, quoteUsd: amounts.get(card.id) ?? options.quoteUsd() });
+        const kept = pinned.get(card.id);
+        show({
+          kind: 'confirm',
+          card,
+          quoteUsd: kept?.quoteUsd ?? options.quoteUsd(),
+          venue: kept?.venue ?? options.venue(),
+        });
         timer = options.timers.setTimeout(close, CONFIRM_TIMEOUT_MS);
         return;
       }
-      if (view.kind === 'confirm') submit(view.card, view.quoteUsd);
+      if (view.kind === 'confirm') submit(view.card, view.quoteUsd, view.venue);
       else if (CLOSABLE.has(view.kind)) close();
     },
     cancel() {

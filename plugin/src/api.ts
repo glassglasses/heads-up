@@ -1,5 +1,6 @@
 import { isCandle, type Candle } from './chart/candles.ts';
 import type { Holding, Odds, QuoteView } from './cards/format.ts';
+import type { Venue } from './config.ts';
 
 export interface OrderFill {
   pair: string;
@@ -19,7 +20,10 @@ export interface OrderRequest {
   attempt: number;
   pair: string;
   quoteUsd: number;
+  venue: Venue;
 }
+
+const ORDER_PATHS: Record<Venue, string> = { binance: '/order', hyperliquid: '/hl/order' };
 
 export interface WhyRequest {
   symbol: string;
@@ -38,7 +42,7 @@ export interface Api {
   getQuote(pair: string): Promise<QuoteView>;
   getWhy(request: WhyRequest): Promise<WhyResult>;
   placeOrder(request: OrderRequest): Promise<OrderResult>;
-  pollOrder(clientOrderId: string, pair: string): Promise<OrderResult>;
+  pollOrder(clientOrderId: string, pair: string, venue: Venue): Promise<OrderResult>;
   /** The testnet position on a pair, or null when nothing is held. */
   getPosition(pair: string): Promise<Holding | null>;
   /** The live Polymarket market about the asset, read-only; `null` when none is in play. */
@@ -58,7 +62,12 @@ const REFUSAL_MESSAGES: Record<string, string> = {
   order_rate_limited: 'too many orders, wait a minute',
   rate_limited: 'too many requests, wait a minute',
   orders_not_configured: 'orders not set up on the backend',
+  hl_not_configured: 'Hyperliquid testnet not set up on the backend',
+  hl_misconfigured: 'Hyperliquid agent wallet does not match the account',
 };
+
+/** The backend refused the order for sure; no order was placed. */
+export class OrderRefusedError extends Error {}
 
 export class ApiError extends Error {
   constructor(
@@ -201,17 +210,17 @@ export function createApi(options: ApiOptions): Api {
       }
       return { reason: body.reason, kind };
     },
-    async placeOrder(order) {
+    async placeOrder({ venue, ...order }) {
       try {
         const body = await request(
-          '/order',
+          ORDER_PATHS[venue],
           { method: 'POST', body: JSON.stringify(order) },
           (status) => ORDER_STATUSES.has(status),
         );
         return toOrderResult(body);
       } catch (err) {
         const refusal = refusalMessage(err);
-        if (refusal) throw new Error(refusal, { cause: err });
+        if (refusal) throw new OrderRefusedError(refusal, { cause: err });
         return { status: 'pending' };
       }
     },
@@ -256,8 +265,8 @@ export function createApi(options: ApiOptions): Api {
         throw new Error(SHARE_ERRORS[errorCode(err) ?? ''] ?? 'alert post failed', { cause: err });
       }
     },
-    async pollOrder(clientOrderId, pair) {
-      const path = `/order/${encodeURIComponent(clientOrderId)}?pair=${encodeURIComponent(pair)}`;
+    async pollOrder(clientOrderId, pair, venue) {
+      const path = `${ORDER_PATHS[venue]}/${encodeURIComponent(clientOrderId)}?pair=${encodeURIComponent(pair)}`;
       return toOrderResult(await request(path, {}, (status) => ORDER_STATUSES.has(status)));
     },
   };

@@ -10,6 +10,13 @@ export interface AppConfig {
 export const DEFAULT_ORDER_USD = 50;
 export const ORDER_AMOUNTS: readonly number[] = [25, 50, 100];
 
+export type Venue = 'binance' | 'hyperliquid';
+export const DEFAULT_VENUE: Venue = 'binance';
+
+export function storedVenue(raw: string): Venue {
+  return raw === 'hyperliquid' ? 'hyperliquid' : DEFAULT_VENUE;
+}
+
 export function storedOrderUsd(raw: string, fallback: number): number {
   const value = Number(raw);
   return ORDER_AMOUNTS.includes(value) ? value : fallback;

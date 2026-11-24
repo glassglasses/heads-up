@@ -563,6 +563,12 @@ describe('createHeadsUp orders', () => {
     expect(screens.at(-1)).toContain('tap: buy $50 (testnet)');
   });
 
+  it('names the Hyperliquid perp on the hint once that venue is chosen', async () => {
+    const { app, screens } = await appWithCard(noOrders.placeOrder);
+    app.setVenue('hyperliquid');
+    expect(screens.at(-1)).toContain('tap: long $50 perp (Hyperliquid testnet)');
+  });
+
   it('uses a changed amount on the hint and the next order', async () => {
     const { app, screens, requests } = await appWithCard(() =>
       Promise.resolve({ status: 'filled', fill }),
@@ -590,7 +596,9 @@ describe('createHeadsUp orders', () => {
     expect(screens.at(-1)).toContain('Buy $50 SOL\non Binance testnet?');
     app.handleGesture('tap');
     await settle();
-    expect(requests).toEqual([{ cardId: 'card1', attempt: 1, pair: 'SOLUSDT', quoteUsd: 50 }]);
+    expect(requests).toEqual([
+      { cardId: 'card1', attempt: 1, pair: 'SOLUSDT', quoteUsd: 50, venue: 'binance' },
+    ]);
     expect(screens.at(-1)).toContain('Filled 0.25 SOL');
   });
 

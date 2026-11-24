@@ -19,6 +19,7 @@ import {
 import { createHistoryCursor } from '../cards/history-cursor.ts';
 import type { Candle } from '../chart/candles.ts';
 import type { ChartSink } from '../chart/glasses-chart.ts';
+import { DEFAULT_VENUE, type Venue } from '../config.ts';
 import type { Gesture } from '../input.ts';
 import type { LatencyTracker } from '../latency.ts';
 import { createOrderFlow, type OrderView } from '../order/flow.ts';
@@ -38,6 +39,7 @@ export interface HeadsUpDeps {
   api: Pick<Api, 'getQuote' | 'getWhy' | 'placeOrder' | 'pollOrder' | 'getPosition'> &
     Partial<Pick<Api, 'getOdds'>>;
   orderUsd: number;
+  venue?: Venue;
   setMic(on: boolean): Promise<boolean>;
   onListeningChange?(listening: boolean): void;
   onTranscript?(segment: TranscriptSegment): void;
@@ -64,6 +66,7 @@ export interface HeadsUp {
   setOrderUsd(usd: number): void;
   /** Shows a price alert for a few seconds or until a gesture or a new card; orders win. */
   showAlert(hit: AlertHit): void;
+  setVenue(venue: Venue): void;
   cards: CardController;
 }
 
@@ -104,6 +107,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
     alertView = null;
   };
   let orderUsd = deps.orderUsd;
+  let venue: Venue = deps.venue ?? DEFAULT_VENUE;
 
   const render = () => {
     if (stopped) return;
@@ -138,7 +142,12 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
         ...oddsOf(card.id),
         ...holdingOf(card.id),
         ...(index === null
-          ? { hint: 'tap: buy $' + String(orderUsd) + ' (testnet)' }
+          ? {
+              hint:
+                venue === 'hyperliquid'
+                  ? 'tap: long $' + String(orderUsd) + ' perp (Hyperliquid testnet)'
+                  : 'tap: buy $' + String(orderUsd) + ' (testnet)',
+            }
           : { position: { index: index + 1, total: history.length } }),
       }),
     );
@@ -258,6 +267,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
   const orders = createOrderFlow({
     api: deps.api,
     quoteUsd: () => orderUsd,
+    venue: () => venue,
     timers,
     onView: (view) => {
       if (stopped) return;
@@ -376,6 +386,11 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
       clearWindow();
       render();
       want(next === 'continuous');
+    },
+    setVenue(next) {
+      if (stopped || next === venue) return;
+      venue = next;
+      render();
     },
     setOrderUsd(usd) {
       if (stopped || usd === orderUsd) return;

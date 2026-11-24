@@ -1,5 +1,6 @@
 import { formatChange, formatPrice, type QuoteView } from './cards/format.ts';
 import { sparkline } from './chart/sparkline.ts';
+import { storedVenue, type Venue } from './config.ts';
 
 export type ListeningMode = 'continuous' | 'on-demand';
 
@@ -20,6 +21,8 @@ export interface PhoneScreen {
   onModeChange(handler: (mode: ListeningMode) => void): void;
   setOrderUsd(usd: number): void;
   onOrderUsdChange(handler: (usd: number) => void): void;
+  setVenue(venue: Venue): void;
+  onVenueChange(handler: (venue: Venue) => void): void;
   setHistory(cards: readonly PhoneCard[]): void;
   /** Fills a recent card's tile with its price, 24h change and chart; `null` when it failed. */
   setQuote(cardId: string, quote: QuoteView | null): void;
@@ -216,6 +219,10 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
     el('option', { value: 'continuous', textContent: 'Continuously' }),
     el('option', { value: 'on-demand', textContent: 'On demand (long press, 10 s)' }),
   ]);
+  const venueSelect = el('select', { id: 'venue' }, [
+    el('option', { value: 'binance', textContent: 'Binance spot testnet' }),
+    el('option', { value: 'hyperliquid', textContent: 'Hyperliquid perps testnet' }),
+  ]);
   const amountSelect = el(
     'select',
     { id: 'amount' },
@@ -263,6 +270,7 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
         el('div', { className: 'box settings' }, [
           setting('Listening', modeSelect),
           setting('Testnet order amount', amountSelect),
+          setting('Order venue', venueSelect),
         ]),
       ]),
       section('On the glasses', [
@@ -285,6 +293,7 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
   let sayHandler: ((text: string) => void) | null = null;
   let modeHandler: ((mode: ListeningMode) => void) | null = null;
   let amountHandler: ((usd: number) => void) | null = null;
+  let venueHandler: ((venue: Venue) => void) | null = null;
   let shareHandler: ((card: PhoneCard) => Promise<void>) | null = null;
   let alertHandler: ((card: PhoneCard, arm: boolean) => Promise<void>) | null = null;
   const sharing = new Set<string>();
@@ -373,6 +382,9 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
     emptyHistory.hidden = shown.length > 0;
   };
 
+  venueSelect.addEventListener('change', () => {
+    venueHandler?.(storedVenue(venueSelect.value));
+  });
   amountSelect.addEventListener('change', () => {
     amountHandler?.(Number(amountSelect.value));
   });
@@ -407,6 +419,12 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
     },
     setOrderUsd(usd) {
       amountSelect.value = String(usd);
+    },
+    setVenue(venue) {
+      venueSelect.value = venue;
+    },
+    onVenueChange(handler) {
+      venueHandler = handler;
     },
     onOrderUsdChange(handler) {
       amountHandler = handler;
