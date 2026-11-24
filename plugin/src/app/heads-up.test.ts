@@ -135,6 +135,31 @@ const settle = async () => {
   for (let i = 0; i < 10; i++) await Promise.resolve();
 };
 
+describe('createHeadsUp Polymarket odds', () => {
+  it('shows the odds of the asset on its card', async () => {
+    const screens: string[] = [];
+    const stt = createScriptedStt();
+    const app = createHeadsUp({
+      display: { show: (screen) => screens.push(screenText(screen)) },
+      stt,
+      matcher: createMatcher(assets),
+      api: {
+        ...noOrders,
+        getQuote: () => Promise.resolve({ price: 187.4, changePercent: 6.2 }),
+        getOdds: (pair) =>
+          Promise.resolve(pair === 'SOLUSDT' ? { question: 'Will SOL hit $300?', yes: 0.2 } : null),
+      },
+      orderUsd: 50,
+      setMic: () => Promise.resolve(true),
+      timers: noTimers,
+    });
+    await app.start();
+    stt.say('solana');
+    await settle();
+    expect(screens.at(-1)).toContain('Polymarket 20%: Will SOL hit $300?');
+  });
+});
+
 describe('createHeadsUp', () => {
   let screens: string[];
   let stt: ScriptedStt;

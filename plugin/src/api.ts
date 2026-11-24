@@ -1,5 +1,5 @@
 import { isCandle, type Candle } from './chart/candles.ts';
-import type { Holding, QuoteView } from './cards/format.ts';
+import type { Holding, Odds, QuoteView } from './cards/format.ts';
 
 export interface OrderFill {
   pair: string;
@@ -41,6 +41,8 @@ export interface Api {
   pollOrder(clientOrderId: string, pair: string): Promise<OrderResult>;
   /** The testnet position on a pair, or null when nothing is held. */
   getPosition(pair: string): Promise<Holding | null>;
+  /** The live Polymarket market about the asset, read-only; `null` when none is in play. */
+  getOdds(pair: string): Promise<Odds | null>;
   /** Posts the asset with its Binance price to the Telegram group set up on the backend. */
   share(pair: string): Promise<void>;
 }
@@ -223,6 +225,16 @@ export function createApi(options: ApiOptions): Api {
         throw new Error('/position/' + pair + ' returned an invalid position');
       }
       return { qty, avgPrice };
+    },
+    async getOdds(pair) {
+      const body = await request('/odds/' + encodeURIComponent(pair));
+      const odds = body.odds as { question?: unknown; yes?: unknown } | null | undefined;
+      if (odds === null) return null;
+      const { question, yes } = odds ?? {};
+      if (typeof question !== 'string' || typeof yes !== 'number' || !(yes >= 0 && yes <= 1)) {
+        throw new Error('/odds/' + pair + ' returned invalid odds');
+      }
+      return { question, yes };
     },
     async share(pair) {
       try {

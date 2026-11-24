@@ -10,6 +10,7 @@ import {
   formatCard,
   formatIdle,
   type Holding,
+  type Odds,
   type QuoteState,
   type QuoteView,
 } from '../cards/format.ts';
@@ -32,7 +33,8 @@ export interface HeadsUpDeps {
   mode?: ListeningMode;
   stt: SttProvider;
   matcher: Matcher;
-  api: Pick<Api, 'getQuote' | 'getWhy' | 'placeOrder' | 'pollOrder' | 'getPosition'>;
+  api: Pick<Api, 'getQuote' | 'getWhy' | 'placeOrder' | 'pollOrder' | 'getPosition'> &
+    Partial<Pick<Api, 'getOdds'>>;
   orderUsd: number;
   setMic(on: boolean): Promise<boolean>;
   onListeningChange?(listening: boolean): void;
@@ -72,6 +74,7 @@ const browserTimers: CardTimers = {
 export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
   const quotes = new Map<string, QuoteState>();
   const whys = new Map<string, string>();
+  const odds = new Map<string, Odds>();
   const holdings = new Map<string, Holding>();
   const positionRequests = new Map<string, number>();
   const cursor = createHistoryCursor();
@@ -113,6 +116,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
         quote: quotes.get(card.id) ?? { status: 'loading' },
         listening,
         ...whyOf(card.id),
+        ...oddsOf(card.id),
         ...holdingOf(card.id),
         ...(index === null
           ? { hint: 'tap: buy $' + String(orderUsd) + ' (testnet)' }
@@ -124,6 +128,22 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
   const whyOf = (id: string): { why?: string } => {
     const why = whys.get(id);
     return why === undefined ? {} : { why };
+  };
+
+  const oddsOf = (id: string): { odds?: Odds } => {
+    const found = odds.get(id);
+    return found === undefined ? {} : { odds: found };
+  };
+
+  const loadOdds = (card: Card) => {
+    deps.api
+      .getOdds?.(card.pair)
+      .then((found) => {
+        if (!found || !cards.history().some((c) => c.id === card.id)) return;
+        odds.set(card.id, found);
+        render();
+      })
+      .catch((err: unknown) => deps.onWarning?.(asError(err)));
   };
 
   const holdingOf = (id: string): { holding?: Holding } => {
@@ -150,6 +170,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
     const kept = new Set(cards.history().map((c) => c.id));
     for (const id of quotes.keys()) if (!kept.has(id)) quotes.delete(id);
     for (const id of whys.keys()) if (!kept.has(id)) whys.delete(id);
+    for (const id of odds.keys()) if (!kept.has(id)) odds.delete(id);
     for (const id of holdings.keys()) if (!kept.has(id)) holdings.delete(id);
     for (const id of positionRequests.keys()) if (!kept.has(id)) positionRequests.delete(id);
   };
@@ -204,6 +225,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
         deps.latency?.shown(card.id, segmentAt);
         cursor.reset();
         loadQuote(card);
+        loadOdds(card);
         deps.onHistory?.(cards.history());
       }
       render();

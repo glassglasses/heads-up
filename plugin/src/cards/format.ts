@@ -19,10 +19,17 @@ export interface Holding {
 export type QuoteState =
   { status: 'loading' } | { status: 'ready'; quote: QuoteView } | { status: 'error' };
 
+export interface Odds {
+  question: string;
+  /** Probability of "Yes", 0..1. */
+  yes: number;
+}
+
 export interface CardView {
   asset: CardAsset;
   quote: QuoteState;
   why?: string;
+  odds?: Odds;
   holding?: Holding;
   hint?: string;
   /** 1-based position in the history, when browsing it. */
@@ -36,6 +43,10 @@ export const BODY_CHARS = 40;
 // The chart image covers the right half of the frame's first lines.
 export const BESIDE_CHART_CHARS = 20;
 export const WHY_MAX_LINES = 2;
+export const ODDS_MAX_LINES = 2;
+// Lines the frame holds below the status bar; three of them sit beside the chart.
+export const BODY_LINES = 7;
+const BESIDE_CHART_LINES = 3;
 const LISTENING_MARK = 'mic on';
 const PAUSED_MARK = 'mic off';
 const PRICE_DECIMALS_ABOVE_ONE = 2;
@@ -133,14 +144,27 @@ function quoteLines(quote: QuoteState): [string, string] {
   return [`${price} USD`, change === null ? '' : `${change}  24h`];
 }
 
+export function oddsText(odds: Odds): string {
+  return `Polymarket ${Math.round(odds.yes * 100)}%: ${odds.question}`;
+}
+
 export function formatCard(view: CardView): Screen {
   const [price, change] = quoteLines(view.quote);
   const holding = holdingLine(view);
   const beside = [`${view.asset.symbol}  ${view.asset.name}`, price, change];
+  // The why line and the holding come first; the odds take what is left, then a spacer.
+  let free = BODY_LINES - BESIDE_CHART_LINES - (holding === null ? 0 : 1);
+  const why = wrap(view.why ?? '', Math.min(WHY_MAX_LINES, free), BODY_CHARS);
+  free -= why.length;
+  const odds = view.odds
+    ? wrap(oddsText(view.odds), Math.min(ODDS_MAX_LINES, free), BODY_CHARS)
+    : [];
+  free -= odds.length;
   const body = [
     ...beside.map((line) => truncate(line, BESIDE_CHART_CHARS)),
-    '',
-    ...wrap(view.why ?? '', WHY_MAX_LINES, BODY_CHARS),
+    ...(free > 0 ? [''] : []),
+    ...why,
+    ...odds,
     ...(holding === null ? [] : [holding]),
   ];
   const position = view.position ? `${view.position.index}/${view.position.total}   ` : '';
