@@ -103,7 +103,7 @@ pnpm --filter @heads-up/plugin exec evenhub-simulator 'http://localhost:5173/?de
 
 Tap once on the idle screen to start the scripted conversation; type sentences on the phone panel to try your own. With a Deepgram key, set `VITE_STT_MODE=deepgram` to use the microphone.
 
-End-to-end check (simulator running as above): `pnpm --filter @heads-up/plugin e2e`. Keep the simulator window visible: macOS freezes the WebView's timers while the window is hidden or behind others, and the scripted conversation then stops after its first line (the app itself is fine; bringing the window to the front resumes it).
+End-to-end check (simulator running as above): `pnpm --filter @heads-up/plugin e2e`. Keep the simulator window visible: with the window hidden, the scripted conversation stopped after its first line and resumed as soon as the window was brought to the front, which we attribute to macOS suspending the WebView's timers (observed, not confirmed by a timer probe).
 
 Package for the Even Hub. First add the deployed Worker origin to the `network` whitelist in `plugin/app.json`. The script refuses localhost, URLs missing from the whitelist, placeholder keys, scripted mode and bundled secrets:
 
