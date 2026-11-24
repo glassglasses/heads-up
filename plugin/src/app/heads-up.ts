@@ -446,6 +446,8 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
         return;
       }
       if (orders.active()) {
+        // The release that ends a long press is not a gesture of its own.
+        if (gesture === 'long-press-release') return;
         const step = gesture === 'swipe-up' ? 1 : gesture === 'swipe-down' ? -1 : 0;
         if (step === 0 || !orders.stepAmount(step)) orders.cancel();
         return;

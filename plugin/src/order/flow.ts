@@ -176,7 +176,9 @@ export function createOrderFlow(options: OrderFlowOptions): OrderFlow {
       const amounts = options.amounts;
       const index = amounts.indexOf(view.quoteUsd);
       const next = amounts[Math.min(Math.max(index + direction, 0), amounts.length - 1)];
-      if (index === -1 || next === undefined || next === view.quoteUsd) return true;
+      // An amount outside the list cannot be stepped from, so the swipe cancels instead.
+      if (index === -1 || next === undefined) return false;
+      if (next === view.quoteUsd) return true;
       clearTimer();
       show({ ...view, quoteUsd: next });
       timer = options.timers.setTimeout(close, CONFIRM_TIMEOUT_MS);

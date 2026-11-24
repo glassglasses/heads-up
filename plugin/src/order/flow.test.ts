@@ -348,6 +348,29 @@ describe('createOrderFlow', () => {
       expect(views.at(-1)).toMatchObject({ kind: 'confirm', quoteUsd: 100 });
     });
 
+    it('lets a swipe cancel when the amount is not one it can step from', () => {
+      const odd = createOrderFlow({
+        api: {
+          placeOrder: () => Promise.resolve({ status: 'pending' }),
+          pollOrder: () => Promise.resolve({ status: 'pending' }),
+        },
+        quoteUsd: () => 40,
+        venue: () => 'binance',
+        amounts: [25, 50, 100],
+        timers,
+        onView: () => {},
+      });
+      odd.tap(card);
+      expect(odd.stepAmount(1)).toBe(false);
+    });
+
+    it('does not change the amount once the order is being placed', async () => {
+      placeResult = () => new Promise(() => {});
+      flow.tap(card);
+      flow.tap(card);
+      expect([flow.stepAmount(1), placed.map((r) => r.quoteUsd)]).toEqual([false, [50]]);
+    });
+
     it('locks the amount of a retry that reuses an order id', async () => {
       placeResult = () => Promise.resolve({ status: 'pending' });
       pollResult = () => Promise.reject(new Error('offline'));

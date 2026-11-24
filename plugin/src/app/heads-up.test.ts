@@ -610,6 +610,20 @@ describe('createHeadsUp orders', () => {
     expect(screens.at(-1)).toContain('SOL  Solana');
   });
 
+  it('keeps the confirm screen open when the long press release arrives', async () => {
+    const { app, screens } = await appWithCard(noOrders.placeOrder);
+    app.handleGesture('tap');
+    app.handleGesture('long-press-release');
+    expect(screens.at(-1)).toContain('on Binance testnet?');
+  });
+
+  it('lowers the amount with a swipe down', async () => {
+    const { app, screens } = await appWithCard(noOrders.placeOrder);
+    app.handleGesture('tap');
+    app.handleGesture('swipe-down');
+    expect(screens.at(-1)).toContain('Buy $25 SOL');
+  });
+
   it('changes the amount with a swipe on the confirm screen', async () => {
     const { app, screens } = await appWithCard(noOrders.placeOrder);
     app.handleGesture('tap');
