@@ -56,6 +56,29 @@ describe('createHeadsUp history', () => {
     await settle();
     expect(histories.at(-1)).toEqual(['BTC', 'SOL']);
   });
+
+  it('reports each quote with the id of its card', async () => {
+    const quotes: string[] = [];
+    const stt = createScriptedStt();
+    const app = createHeadsUp({
+      display: { show: () => {} },
+      stt,
+      matcher: createMatcher(assets),
+      api: {
+        ...noOrders,
+        getQuote: (): Promise<QuoteView> => Promise.resolve({ price: 187.4, changePercent: 6.2 }),
+      },
+      orderUsd: 50,
+      setMic: () => Promise.resolve(true),
+      timers: noTimers,
+      newId: () => 'c1',
+      onQuote: (id, quote) => quotes.push(`${id}:${String(quote.price)}`),
+    });
+    await app.start();
+    stt.say('solana');
+    await settle();
+    expect(quotes).toEqual(['c1:187.4']);
+  });
 });
 const settle = async () => {
   for (let i = 0; i < 10; i++) await Promise.resolve();

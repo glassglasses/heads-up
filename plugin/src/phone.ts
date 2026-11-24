@@ -1,3 +1,6 @@
+import { formatChange, formatPrice, type QuoteView } from './cards/format.ts';
+import { sparkline } from './chart/sparkline.ts';
+
 export type ListeningMode = 'continuous' | 'on-demand';
 
 export type Status = 'connecting' | 'listening' | 'paused' | 'error';
@@ -18,6 +21,8 @@ export interface PhoneScreen {
   setOrderUsd(usd: number): void;
   onOrderUsdChange(handler: (usd: number) => void): void;
   setHistory(cards: readonly PhoneCard[]): void;
+  /** Fills a recent card's tile with its price, 24h change and chart. */
+  setQuote(cardId: string, quote: QuoteView): void;
   onShare(handler: (card: PhoneCard) => Promise<void>): void;
 }
 
@@ -27,37 +32,105 @@ export interface PhoneOptions {
 }
 
 const STYLES = `
-  :root { color-scheme: dark; }
-  html, body { margin: 0; height: 100%; background: #232323; color: #e5e5e5;
-    font: 16px/1.4 -apple-system, BlinkMacSystemFont, 'Helvetica Neue', system-ui, sans-serif; }
-  .panel { display: flex; flex-direction: column; gap: 16px; max-width: 640px;
-    margin: 0 auto; padding: 24px; box-sizing: border-box; }
-  header { display: flex; align-items: center; justify-content: space-between; }
-  h1 { font-size: 18px; font-weight: 600; margin: 0; }
-  .status { font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid #3e3e3e;
-    text-transform: uppercase; letter-spacing: 0.04em; }
-  .status-listening { color: #3cfa44; border-color: #3cfa44; }
-  .status-error { color: #ff453a; border-color: #ff453a; }
-  .card { background: #2e2e2e; border: 1px solid #3e3e3e; border-radius: 12px; padding: 16px;
-    min-height: 96px; white-space: pre-wrap; word-break: break-word; }
-  .interim { color: #919191; }
+  :root {
+    color-scheme: dark;
+    --bg: #0d1110;
+    --surface: #161b1a;
+    --surface-2: #1d2423;
+    --border: #2a3331;
+    --text: #e9eeec;
+    --muted: #9ba6a3;
+    --accent: #3cfa44;
+    --up: #4be08a;
+    --down: #ff7a7a;
+    --danger: #ff6b5e;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text);
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, 'Helvetica Neue', system-ui, sans-serif; }
+  .panel { display: flex; flex-direction: column; gap: 20px; max-width: 640px; margin: 0 auto;
+    padding: 20px 16px 32px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .brand { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+  h1 { font-size: 20px; font-weight: 700; margin: 0; letter-spacing: -0.01em; }
+  .badge { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em;
+    color: var(--accent); border: 1px solid currentColor; border-radius: 4px; padding: 1px 6px; }
+  .status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500;
+    padding: 5px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border);
+    color: var(--muted); white-space: nowrap; max-width: 60%; overflow: hidden; text-overflow: ellipsis; }
+  .status::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%;
+    background: currentColor; }
+  .status-listening { color: var(--accent); border-color: rgba(60, 250, 68, 0.4); }
+  .status-listening::before { animation: pulse 1.6s ease-in-out infinite; }
+  .status-error { color: var(--danger); border-color: rgba(255, 107, 94, 0.45); }
+  @keyframes pulse { 50% { opacity: 0.3; } }
+  @media (prefers-reduced-motion: reduce) { .status-listening::before { animation: none; } }
+  h2 { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em;
+    color: var(--muted); margin: 0 0 8px; }
+  .box { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
+  .transcript { min-height: 88px; white-space: pre-wrap; word-break: break-word; }
+  .transcript:empty::before, .transcript .empty { color: var(--muted); }
+  .interim { color: var(--muted); }
   form { display: flex; gap: 8px; }
   form[hidden] { display: none; }
-  select { font: inherit; background: #2e2e2e; color: #e5e5e5; border: 1px solid #3e3e3e;
-    border-radius: 8px; padding: 4px 8px; }
-  input { flex: 1; font: inherit; padding: 8px 12px; border-radius: 8px; border: 1px solid #3e3e3e;
-    background: #2e2e2e; color: #e5e5e5; }
-  button { font: inherit; padding: 8px 16px; border-radius: 8px; border: 0; background: #3cfa44;
-    color: #000; }
-  .muted { color: #919191; font-size: 13px; margin: 0; }
-  .history { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
-  .history li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .history button { padding: 4px 12px; font-size: 14px; }
-  .history button:disabled { opacity: 0.5; }
+  input, select { font: inherit; color: var(--text); background: var(--surface-2);
+    border: 1px solid var(--border); border-radius: 10px; }
+  input { flex: 1; min-width: 0; padding: 10px 12px; }
+  select { padding: 8px 10px; max-width: 100%; }
+  button { font: inherit; font-weight: 600; padding: 10px 16px; border-radius: 10px; border: 0;
+    background: var(--accent); color: #04140a; cursor: pointer; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .muted { color: var(--muted); font-size: 13px; margin: 0; }
+  .tiles { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+  .tile { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; }
+  .tile-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .symbol { font-weight: 700; margin-right: 6px; }
+  .name { color: var(--muted); font-size: 14px; }
+  .quote { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0;
+    font-variant-numeric: tabular-nums; }
+  .price { font-size: 18px; font-weight: 600; }
+  .unit { color: var(--muted); font-size: 12px; }
+  .change { font-size: 14px; font-weight: 600; white-space: nowrap; }
+  .up { color: var(--up); }
+  .down { color: var(--down); }
+  .flat { color: var(--muted); }
+  .spark { grid-row: 1 / span 2; grid-column: 2; width: 112px; height: 40px; }
+  .spark polyline { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round;
+    stroke-linecap: round; }
+  .spark line { stroke: var(--border); stroke-width: 1; stroke-dasharray: 3 3; }
+  .tile button { grid-column: 1 / -1; justify-self: start; margin-top: 8px; padding: 7px 14px;
+    font-size: 14px; background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+  .settings { display: grid; gap: 12px; }
+  .setting { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    flex-wrap: wrap; font-size: 15px; }
+  .gestures { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+  .gestures b { color: var(--text); font-weight: 600; }
+  footer { border-top: 1px solid var(--border); padding-top: 12px; }
 `;
 
 const TRANSCRIPT_TAIL_CHARS = 400;
 const HISTORY_ON_PHONE = 5;
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const SPARK_BOX = { width: 112, height: 40, padding: 3 };
+
+export type Direction = 'up' | 'down' | 'flat';
+
+export function directionOf(changePercent: number): Direction {
+  const shown = formatChange(changePercent);
+  if (shown === null || Number(shown.replace('%', '')) === 0) return 'flat';
+  return changePercent > 0 ? 'up' : 'down';
+}
+
+/** SVG polyline points for the tile chart, or null when the series cannot be drawn. */
+export function sparkPoints(
+  values: readonly number[],
+): { points: string; baselineY: number } | null {
+  const geometry = sparkline(values, SPARK_BOX);
+  if (!geometry) return null;
+  const points = geometry.points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  return { points, baselineY: Number(geometry.baselineY.toFixed(1)) };
+}
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -69,24 +142,75 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return element;
 }
 
+function svg(tag: string, attrs: Record<string, string>): SVGElement {
+  const element = document.createElementNS(SVG_NS, tag);
+  for (const [key, value] of Object.entries(attrs)) element.setAttribute(key, value);
+  return element as SVGElement;
+}
+
+function sparkChart(values: readonly number[], direction: Direction): SVGElement | null {
+  const geometry = sparkPoints(values);
+  if (!geometry) return null;
+  const chart = svg('svg', {
+    class: `spark ${direction}`,
+    viewBox: `0 0 ${String(SPARK_BOX.width)} ${String(SPARK_BOX.height)}`,
+    role: 'img',
+    'aria-label': '24 hour price chart',
+  });
+  const y = String(geometry.baselineY);
+  chart.append(
+    svg('line', { x1: '0', x2: String(SPARK_BOX.width), y1: y, y2: y }),
+    svg('polyline', { points: geometry.points }),
+  );
+  return chart;
+}
+
+function quoteLine(quote: QuoteView | undefined): HTMLElement {
+  if (!quote) return el('div', { className: 'quote muted', textContent: 'Loading price...' });
+  const price = formatPrice(quote.price);
+  const change = formatChange(quote.changePercent);
+  if (price === null) {
+    return el('div', { className: 'quote muted', textContent: 'Price unavailable' });
+  }
+  const children: Node[] = [
+    el('span', { className: 'price', textContent: price }),
+    el('span', { className: 'unit', textContent: 'USDT' }),
+  ];
+  if (change !== null) {
+    children.push(
+      el('span', {
+        className: `change ${directionOf(quote.changePercent)}`,
+        textContent: `${change} 24h`,
+      }),
+    );
+  }
+  return el('div', { className: 'quote' }, children);
+}
+
+function section(title: string, children: Node[]): HTMLElement {
+  return el('section', {}, [el('h2', { textContent: title }), ...children]);
+}
+
 export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): PhoneScreen {
   const style = el('style', { textContent: STYLES });
   document.head.appendChild(style);
 
   const status = el('div', { className: 'status', textContent: 'Connecting' });
+  status.setAttribute('role', 'status');
   const finalEl = el('span');
   const interimEl = el('span', { className: 'interim' });
   const input = el('input', {
     placeholder: 'Type what was said, e.g. solana is ripping',
     autocomplete: 'off',
   });
-  const modeSelect = el('select', {}, [
-    el('option', { value: 'continuous', textContent: 'Listen continuously' }),
-    el('option', { value: 'on-demand', textContent: 'Listen on demand (long press, 10 s)' }),
+  input.setAttribute('aria-label', 'What was said');
+  const modeSelect = el('select', { id: 'mode' }, [
+    el('option', { value: 'continuous', textContent: 'Continuously' }),
+    el('option', { value: 'on-demand', textContent: 'On demand (long press, 10 s)' }),
   ]);
   const amountSelect = el(
     'select',
-    {},
+    { id: 'amount' },
     options.orderAmounts.map((usd) =>
       el('option', { value: String(usd), textContent: '$' + String(usd) }),
     ),
@@ -95,31 +219,58 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
     input,
     el('button', { type: 'submit', textContent: 'Say' }),
   ]);
-  const historyList = el('ul', { className: 'history' });
+  const historyList = el('ul', { className: 'tiles' });
+  const emptyHistory = el('p', {
+    className: 'box muted',
+    textContent: 'Mention an asset in a conversation and its card shows up here.',
+  });
   const shareStatus = el('p', { className: 'muted' });
   shareStatus.setAttribute('aria-live', 'polite');
-  const transcript = el('section', { className: 'card' }, [finalEl, interimEl]);
+  const transcript = el('div', { className: 'box transcript' }, [finalEl, interimEl]);
   transcript.setAttribute('aria-live', 'polite');
+  const setting = (label: string, control: HTMLSelectElement) =>
+    el('div', { className: 'setting' }, [
+      el('label', { htmlFor: control.id, textContent: label }),
+      control,
+    ]);
+  const gesture = (name: string, action: string) =>
+    el('li', { className: 'muted' }, [
+      el('b', { textContent: name }),
+      document.createTextNode(' ' + action),
+    ]);
 
   root.replaceChildren(
     el('main', { className: 'panel' }, [
-      el('header', {}, [el('h1', { textContent: 'Heads Up' }), status]),
-      transcript,
-      el('label', { className: 'muted', textContent: 'Listening mode ' }, [modeSelect]),
-      el('label', { className: 'muted', textContent: 'Testnet order amount ' }, [amountSelect]),
+      el('header', {}, [
+        el('div', { className: 'brand' }, [
+          el('h1', { textContent: 'Heads Up' }),
+          el('span', { className: 'badge', textContent: 'Testnet' }),
+        ]),
+        status,
+      ]),
+      section('Transcript', [transcript]),
       form,
-      el('h2', { className: 'muted', textContent: 'Recent cards' }),
-      historyList,
-      shareStatus,
-      el('p', {
-        className: 'muted',
-        textContent:
-          'Long press: listen on or off. Tap: buy on testnet. Swipe: card history. Double tap: exit.',
-      }),
-      el('p', {
-        className: 'muted',
-        textContent: 'Testnet only. Not financial advice. Audio is never stored.',
-      }),
+      section('Recent cards', [historyList, emptyHistory, shareStatus]),
+      section('Settings', [
+        el('div', { className: 'box settings' }, [
+          setting('Listening', modeSelect),
+          setting('Testnet order amount', amountSelect),
+        ]),
+      ]),
+      section('On the glasses', [
+        el('ul', { className: 'gestures' }, [
+          gesture('Long press', 'listen on or off'),
+          gesture('Tap', 'buy on testnet, then tap again to confirm'),
+          gesture('Swipe', 'browse card history, or cancel an order'),
+          gesture('Double tap', 'exit'),
+        ]),
+      ]),
+      el('footer', {}, [
+        el('p', {
+          className: 'muted',
+          textContent: 'Testnet only. Not financial advice. Audio is never stored.',
+        }),
+      ]),
     ]),
   );
 
@@ -130,6 +281,8 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
   // The list is rebuilt on every new card; this keeps a share in flight from being sent twice.
   const sharing = new Set<string>();
   const sharingButtons = new Map<string, HTMLButtonElement>();
+  const quotes = new Map<string, QuoteView>();
+  let shown: readonly PhoneCard[] = [];
 
   const shareButton = (card: PhoneCard) => {
     const button = el('button', {
@@ -158,6 +311,26 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
     });
     return button;
   };
+
+  const tile = (card: PhoneCard) => {
+    const quote = quotes.get(card.id);
+    const chart = quote?.spark ? sparkChart(quote.spark, directionOf(quote.changePercent)) : null;
+    return el('li', { className: 'box tile' }, [
+      el('div', { className: 'tile-name' }, [
+        el('span', { className: 'symbol', textContent: card.symbol }),
+        el('span', { className: 'name', textContent: card.name }),
+      ]),
+      ...(chart ? [chart] : []),
+      quoteLine(quote),
+      shareButton(card),
+    ]);
+  };
+
+  const renderHistory = () => {
+    historyList.replaceChildren(...shown.map(tile));
+    emptyHistory.hidden = shown.length > 0;
+  };
+
   amountSelect.addEventListener('change', () => {
     amountHandler?.(Number(amountSelect.value));
   });
@@ -196,16 +369,15 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
       amountHandler = handler;
     },
     setHistory(cards) {
-      historyList.replaceChildren(
-        ...cards
-          .slice(0, HISTORY_ON_PHONE)
-          .map((card) =>
-            el('li', {}, [
-              el('span', { textContent: card.symbol + '  ' + card.name }),
-              shareButton(card),
-            ]),
-          ),
-      );
+      shown = cards.slice(0, HISTORY_ON_PHONE);
+      const kept = new Set(shown.map((card) => card.id));
+      for (const id of quotes.keys()) if (!kept.has(id)) quotes.delete(id);
+      renderHistory();
+    },
+    setQuote(cardId, quote) {
+      if (!shown.some((card) => card.id === cardId)) return;
+      quotes.set(cardId, quote);
+      renderHistory();
     },
     onShare(handler) {
       shareHandler = handler;

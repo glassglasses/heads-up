@@ -122,6 +122,7 @@ async function main() {
       }
     },
     onHistory: (cards) => phone.setHistory(cards),
+    onQuote: (cardId, quote) => phone.setQuote(cardId, quote),
     onError: (err) => phone.setStatus('error', err.message),
     onWarning: (err) => console.warn(err.message),
   });
