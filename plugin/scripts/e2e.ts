@@ -80,11 +80,11 @@ async function main() {
   at = await waitFor('Solana line said', at, marker(LINE.solana));
   at = await waitFor('Solana card with a price', at, screenWith('SOL', ' USD'));
   await input('click');
-  at = await waitFor('testnet confirm for SOL', at, screenWith(' SOL on Binance testnet?'));
+  at = await waitFor('testnet confirm for SOL', at, screenWith('SOL\non Binance testnet?'));
   await input('down');
   at = await waitFor('confirm cancelled, SOL card back', at, (e) => {
     const screen = screenOf(e);
-    return screen !== null && screen.includes('SOL') && !screen.includes('[order]');
+    return screen !== null && screen.includes('SOL') && !screen.startsWith('order');
   });
   at = await waitFor('Nvidia line said', at, marker(LINE.nvidia));
   at = await waitFor('Nvidia card (tokenized stock)', at, screenWith('NVDA'));

@@ -35,7 +35,8 @@ Not verified live yet, because the accounts do not exist: Deepgram streaming, Bi
 7. **Share**: the phone screen (dark companion page) lists the last five cards as tiles with price, colored 24h change and the same 24 h chart; "Share to Telegram" posts the asset with its Binance price and 24h change to a group through a bot. The backend accepts only a pair from the lexicon and writes the message itself, so the bundled app key cannot be used to post free text.
 8. **Alert**: "Alert +/-3%" on a phone tile watches the asset from its current price. Every 30 s the plugin checks the Binance quote; on a 3% move either way the glasses show the alert (it closes after 8 s, on any gesture or when a new card arrives; an order screen takes priority) and the backend posts it to the Telegram group. The start price comes from the plugin, so the backend recomputes the move from Binance and refuses to post unless it is between 2.5% and 15%. Alerts live while the app runs, up to five at a time.
 
-![SOL card in its frame with the 24 h chart, in the Even Hub simulator](docs/screenshots/m6-framed-card.png)
+![SOL card with candles and Polymarket odds, in the Even Hub simulator](docs/screenshots/m6-sim-sol.png)
+![NVDA tokenized stock card, in the Even Hub simulator](docs/screenshots/m6-sim-nvda.png)
 ![Order confirm screen with the gesture hint bar](docs/screenshots/m6-framed-confirm.png)
 ![The 288x80 candle image sent to the glasses, live SOL data](docs/screenshots/m6-candles.png)
 
@@ -102,7 +103,7 @@ pnpm --filter @heads-up/plugin exec evenhub-simulator 'http://localhost:5173/?de
 
 Tap once on the idle screen to start the scripted conversation; type sentences on the phone panel to try your own. With a Deepgram key, set `VITE_STT_MODE=deepgram` to use the microphone.
 
-End-to-end check (simulator running as above): `pnpm --filter @heads-up/plugin e2e`.
+End-to-end check (simulator running as above): `pnpm --filter @heads-up/plugin e2e`. Keep the simulator window visible: macOS freezes the WebView's timers while the window is hidden or behind others, and the scripted conversation then stops after its first line (the app itself is fine; bringing the window to the front resumes it).
 
 Package for the Even Hub. First add the deployed Worker origin to the `network` whitelist in `plugin/app.json`. The script refuses localhost, URLs missing from the whitelist, placeholder keys, scripted mode and bundled secrets:
 
