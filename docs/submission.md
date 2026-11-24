@@ -26,14 +26,14 @@ Active crypto and stock traders who want to stay in the conversation and still c
 2. A local detector recognizes 100 crypto assets and 27 tokenized US stocks listed on Binance by their spoken names, and ignores ordinary words like "link" or "apple" unless a finance word is nearby (97.0% precision, 91.4% recall on 60 annotated sentences).
 3. A framed card shows the Binance price and 24h change next to 24 hourly candles (rising filled, falling hollow on the one-colour display), then one line on why it moved, written by Claude Haiku 5.5 from recent headlines and required to cite one of them. If the testnet account holds the asset, the card adds the PnL.
 4. The card also shows the live Polymarket market about the asset, read-only (Polymarket has no testnet), e.g. "Polymarket 11%: Will Solana dip to $40 by December 31, 2026?".
-5. Tap, confirm, and a MARKET order is placed on Binance Spot Testnet ($25, $50 or $100, set on the phone). Lost responses are polled, never blindly resent.
+5. Tap, confirm, and a MARKET order is placed on Binance Spot Testnet ($25, $50 or $100, set on the phone). Lost responses are polled, never blindly resent. A phone setting switches the venue to Hyperliquid testnet perps instead (immediate-or-cancel buy at most 5% above the mid, $500 exposure cap).
 6. From the phone, a recent card can be shared to a Telegram group with its Binance price, or watched with a price alert that fires once on a 3% move either way from the price when it was set: when it fires, the glasses show it and the bot posts it to the group. The backend writes every message itself from Binance numbers, so the public app key cannot make the bot post free text.
 
 Read and write: the read is automatic (zero taps), the write is two taps with an amount chosen once on the phone. Privacy: on-demand listening mode, visible microphone state, no audio stored.
 
 ## Status
 
-Checked live: Binance public market data (prices, 24h change, candles) and Polymarket odds through a local backend, on 2026-11-24. Built and tested against mocked APIs, waiting for accounts to run live: Deepgram speech-to-text, Binance Spot Testnet orders and position, Finnhub news with the Claude explanation, Telegram shares and alerts, and the deployed Cloudflare Worker.
+Checked live: Binance public market data (prices, 24h change, candles) and Polymarket odds through a local backend, on 2026-11-24. Built and tested against mocked APIs, waiting for accounts to run live: Deepgram speech-to-text, Binance Spot Testnet orders and position, Finnhub news with the Claude explanation, Telegram shares and alerts, and the deployed Cloudflare Worker. Hyperliquid: request signing matches the official SDK's testnet vectors and the testnet accepted the signed format, but no order has filled yet (it needs an approved API wallet).
 
 ## Safety
 
