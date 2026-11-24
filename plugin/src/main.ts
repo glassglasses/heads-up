@@ -8,6 +8,7 @@ import { formatIdle } from './cards/format.ts';
 import { ORDER_AMOUNTS, readConfig, storedOrderUsd } from './config.ts';
 import { DEMO_MARKER_PREFIX, demoRequested, playDemo } from './demo.ts';
 import { createDisplay } from './display.ts';
+import { screenText, type Screen } from './screen.ts';
 import { gestureOf } from './input.ts';
 import { createLatencyTracker } from './latency.ts';
 import { mountPhoneScreen, type ListeningMode } from './phone.ts';
@@ -46,9 +47,9 @@ async function main() {
   let demoPending = false;
   const display = debug
     ? {
-        show(text: string) {
-          console.info(`${DISPLAY_LOG_PREFIX}${JSON.stringify(text)}`);
-          glasses.show(text);
+        show(screen: Screen) {
+          console.info(`${DISPLAY_LOG_PREFIX}${JSON.stringify(screenText(screen))}`);
+          glasses.show(screen);
         },
         sendChart: (image: Uint8Array) => glasses.sendChart(image),
       }
@@ -174,7 +175,11 @@ async function main() {
     unsubscribe();
     app.stop();
     const message = err instanceof Error ? err.message : String(err);
-    display.show(`Heads Up\n\nCould not start:\n${message.slice(0, ERROR_CHARS)}`);
+    display.show({
+      status: '',
+      body: `Heads Up\n\nCould not start:\n${message.slice(0, ERROR_CHARS)}`,
+      hint: '',
+    });
     throw err;
   }
 }

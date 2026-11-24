@@ -19,13 +19,14 @@ import type { Gesture } from '../input.ts';
 import type { LatencyTracker } from '../latency.ts';
 import { createOrderFlow, type OrderView } from '../order/flow.ts';
 import { formatOrder } from '../order/format.ts';
+import type { Screen } from '../screen.ts';
 import type { SttProvider, TranscriptSegment } from '../stt/provider.ts';
 
 export type ListeningMode = 'continuous' | 'on-demand';
 export const LISTEN_WINDOW_MS = 10_000;
 
 export interface HeadsUpDeps {
-  display: { show(text: string): void };
+  display: { show(screen: Screen): void };
   chart?: ChartSink;
   mode?: ListeningMode;
   stt: SttProvider;

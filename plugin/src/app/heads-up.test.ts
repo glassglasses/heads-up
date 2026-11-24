@@ -4,6 +4,7 @@ import type { OrderRequest, OrderResult, WhyResult } from '../api.ts';
 import type { CardTimers } from '../cards/controller.ts';
 import type { Holding, QuoteView } from '../cards/format.ts';
 import type { SttHandlers } from '../stt/provider.ts';
+import { screenText } from '../screen.ts';
 import { createScriptedStt, type ScriptedStt } from '../stt/scripted.ts';
 import { LISTEN_WINDOW_MS, createHeadsUp, type HeadsUp } from './heads-up.ts';
 
@@ -102,7 +103,7 @@ describe('createHeadsUp', () => {
     getQuote = vi.fn((_pair: string) => Promise.resolve({ price: 187.4, changePercent: 6.2 }));
     let ids = 0;
     app = createHeadsUp({
-      display: { show: (text) => screens.push(text) },
+      display: { show: (screen) => screens.push(screenText(screen)) },
       stt,
       matcher: createMatcher(assets),
       api: { getQuote, ...noOrders },
@@ -125,8 +126,8 @@ describe('createHeadsUp', () => {
   it('shows a card with its price when an asset is said', async () => {
     stt.say('have you seen solana today');
     await settle();
-    expect(last()).toContain('SOL   Solana');
-    expect(last()).toContain('187.40 USD   +6.20%');
+    expect(last()).toContain('SOL  Solana');
+    expect(last()).toContain('187.40 USD\n+6.20%  24h');
     expect(getQuote).toHaveBeenCalledWith('SOLUSDT');
   });
 
@@ -178,7 +179,7 @@ describe('createHeadsUp', () => {
     app.handleGesture('swipe-down');
     app.handleGesture('swipe-down');
     expect(last()).toContain('2/2');
-    expect(last()).toContain('SOL   Solana');
+    expect(last()).toContain('SOL  Solana');
     app.handleGesture('swipe-up');
     app.handleGesture('swipe-up');
     expect(last()).not.toContain('/2');
@@ -188,7 +189,7 @@ describe('createHeadsUp', () => {
     app.handleGesture('long-press');
     await settle();
     expect(mic).toEqual([true, false]);
-    expect(last()).toContain('[mic off]');
+    expect(last()).toContain('mic off');
   });
 });
 
@@ -212,7 +213,7 @@ describe('createHeadsUp lifecycle', () => {
       clearTimeout: () => {},
     };
     const app = createHeadsUp({
-      display: { show: (text) => screens.push(text) },
+      display: { show: (screen) => screens.push(screenText(screen)) },
       stt: {
         start: (h) => {
           handlers = h;
@@ -277,7 +278,7 @@ describe('createHeadsUp lifecycle', () => {
     await settle();
     expect(app.isListening()).toBe(true);
     expect(errors).toEqual(['microphone refused to turn off']);
-    expect(screens.at(-1)).toContain('[mic]');
+    expect(screens.at(-1)).toContain('mic on');
   });
 
   it('does not start listening when the mic refuses to turn on', async () => {
@@ -353,7 +354,7 @@ describe('createHeadsUp orders', () => {
     const requests: OrderRequest[] = [];
     const stt = createScriptedStt();
     const app = createHeadsUp({
-      display: { show: (text) => screens.push(text) },
+      display: { show: (screen) => screens.push(screenText(screen)) },
       stt,
       matcher: createMatcher(assets),
       api: {
@@ -440,7 +441,7 @@ describe('createHeadsUp orders', () => {
     const { app, screens } = await appWithCard(noOrders.placeOrder);
     app.handleGesture('tap');
     app.setOrderUsd(100);
-    expect(screens.at(-1)).toContain('Buy $50 SOL on Binance testnet?');
+    expect(screens.at(-1)).toContain('Buy $50 SOL\non Binance testnet?');
   });
 
   it('confirms, then places one testnet order for the shown card', async () => {
@@ -448,7 +449,7 @@ describe('createHeadsUp orders', () => {
       Promise.resolve({ status: 'filled', fill }),
     );
     app.handleGesture('tap');
-    expect(screens.at(-1)).toContain('Buy $50 SOL on Binance testnet?');
+    expect(screens.at(-1)).toContain('Buy $50 SOL\non Binance testnet?');
     app.handleGesture('tap');
     await settle();
     expect(requests).toEqual([{ cardId: 'card1', attempt: 1, pair: 'SOLUSDT', quoteUsd: 50 }]);
@@ -460,7 +461,7 @@ describe('createHeadsUp orders', () => {
     app.handleGesture('tap');
     app.handleGesture('swipe-down');
     expect(requests).toEqual([]);
-    expect(screens.at(-1)).toContain('SOL   Solana');
+    expect(screens.at(-1)).toContain('SOL  Solana');
   });
 
   it('does not order from a history card', async () => {
@@ -478,7 +479,7 @@ describe('createHeadsUp why line', () => {
     const calls: unknown[] = [];
     const stt = createScriptedStt();
     const app = createHeadsUp({
-      display: { show: (text) => screens.push(text) },
+      display: { show: (screen) => screens.push(screenText(screen)) },
       stt,
       matcher: createMatcher(assets),
       api: {
@@ -505,7 +506,7 @@ describe('createHeadsUp why line', () => {
       const shown: string[] = [];
       const scripted = createScriptedStt();
       const instance = createHeadsUp({
-        display: { show: (text) => shown.push(text) },
+        display: { show: (screen) => shown.push(screenText(screen)) },
         stt: scripted,
         matcher: createMatcher(assets),
         api: { ...noOrders, getQuote: () => Promise.resolve({ price: 1, changePercent: 0.2 }) },
@@ -547,7 +548,7 @@ describe('createHeadsUp listening modes', () => {
     const screens: string[] = [];
     const app = createHeadsUp({
       mode,
-      display: { show: (text) => screens.push(text) },
+      display: { show: (screen) => screens.push(screenText(screen)) },
       stt: { start: () => Promise.resolve(), sendPcm: () => {}, stop: () => {} },
       matcher: createMatcher(assets),
       api: { ...noOrders, getQuote: () => Promise.resolve({ price: 1, changePercent: 1 }) },

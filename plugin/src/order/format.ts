@@ -1,8 +1,8 @@
-import { LINE_CHARS, formatPrice, formatQty, truncate } from '../cards/format.ts';
+import { BODY_CHARS, formatPrice, formatQty, truncate } from '../cards/format.ts';
+import type { Screen } from '../screen.ts';
 import type { OrderView } from './flow.ts';
 
-const HEADER = '[order]';
-const TOP_PADDING_LINES = 2;
+const STATUS = 'order   testnet';
 
 function baseAsset(pair: string): string {
   return pair.replace(/USDT$/, '');
@@ -13,9 +13,9 @@ function body(view: OrderView): string[] {
   switch (view.kind) {
     case 'confirm':
       return [
-        `Buy $${view.quoteUsd} ${symbol} on Binance testnet?`,
+        `Buy $${view.quoteUsd} ${symbol}`,
+        'on Binance testnet?',
         '',
-        'tap: confirm   swipe: cancel',
         'cancels by itself in 8 s',
       ];
     case 'submitting':
@@ -33,13 +33,19 @@ function body(view: OrderView): string[] {
       ];
     }
     case 'failed':
-      return ['Order failed (testnet)', view.reason, '', 'tap to close, tap again to retry'];
+      return ['Order failed (testnet)', view.reason];
     case 'unknown':
       return ['Order status unknown', 'check the testnet balance', 'on the phone before retrying'];
   }
 }
 
-export function formatOrder(view: OrderView): string {
-  const lines = body(view).map((line) => truncate(line, LINE_CHARS));
-  return [HEADER, ...Array<string>(TOP_PADDING_LINES).fill(''), ...lines].join('\n');
+function hint(view: OrderView): string {
+  if (view.kind === 'confirm') return 'tap: confirm   swipe: cancel';
+  if (view.kind === 'failed') return 'tap to close, tap again to retry';
+  return '';
+}
+
+export function formatOrder(view: OrderView): Screen {
+  const lines = body(view).map((line) => truncate(line, BODY_CHARS));
+  return { status: STATUS, body: lines.join('\n'), hint: hint(view) };
 }

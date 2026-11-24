@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { CardAsset } from './controller.ts';
 import {
+  BESIDE_CHART_CHARS,
+  BODY_CHARS,
   LINE_CHARS,
   formatCard,
   formatChange,
@@ -77,46 +79,48 @@ describe('wrap', () => {
 });
 
 describe('formatCard', () => {
-  it('lays out a ready card', () => {
-    const text = formatCard({
+  it('lays out a ready card with the price beside the chart and the why line below', () => {
+    const screen = formatCard({
       asset: sol,
       quote: { status: 'ready', quote: { price: 187.4, changePercent: 6.2 } },
       why: 'ETF inflow report lifts large caps',
+      hint: 'tap: buy $50 (testnet)',
       listening: true,
     });
-    expect(text).toBe(
-      [
-        '[mic]',
+    expect(screen).toEqual({
+      status: 'mic on',
+      body: [
+        'SOL  Solana',
+        '187.40 USD',
+        '+6.20%  24h',
         '',
-        '',
-        'SOL   Solana',
-        '187.40 USD   +6.20%',
         'ETF inflow report lifts large caps',
       ].join('\n'),
-    );
+      hint: 'tap: buy $50 (testnet)',
+    });
   });
 
   it('shows loading and error states', () => {
     const loading = formatCard({ asset: sol, quote: { status: 'loading' }, listening: true });
     const failed = formatCard({ asset: sol, quote: { status: 'error' }, listening: true });
-    expect([loading.split('\n')[4], failed.split('\n')[4]]).toEqual([
+    expect([loading.body.split('\n')[1], failed.body.split('\n')[1]]).toEqual([
       'loading price...',
       'price unavailable',
     ]);
   });
 
-  it('shows the history position and the paused marker', () => {
-    const text = formatCard({
+  it('shows the history position and the paused marker in the status bar', () => {
+    const screen = formatCard({
       asset: sol,
       quote: { status: 'loading' },
       position: { index: 2, total: 5 },
       listening: false,
     });
-    expect(text.split('\n')[0]).toBe('2/5  [mic off]');
+    expect(screen.status).toBe('2/5   mic off');
   });
 
-  it('never exceeds the line width, even with extreme values', () => {
-    const text = formatCard({
+  it('never exceeds the widths of the frame, the chart column and the bars', () => {
+    const screen = formatCard({
       asset: { ...sol, symbol: 'LONGSYMBOLX', name: 'A very long asset name that goes on forever' },
       quote: { status: 'ready', quote: { price: 1e21, changePercent: -1e9 } },
       why: `${'w'.repeat(200)}\nsecond line`,
@@ -124,76 +128,76 @@ describe('formatCard', () => {
       position: { index: 100, total: 100 },
       listening: false,
     });
-    expect(Math.max(...text.split('\n').map((l) => l.length))).toBeLessThanOrEqual(LINE_CHARS);
+    const lines = screen.body.split('\n');
+    const widest = (rows: string[]) => Math.max(...rows.map((l) => l.length));
+    expect([
+      widest(lines.slice(0, 3)) <= BESIDE_CHART_CHARS,
+      widest(lines) <= BODY_CHARS,
+      widest([screen.status, screen.hint]) <= LINE_CHARS,
+    ]).toEqual([true, true, true]);
   });
 
   it('shows a ready card with a broken quote as unavailable', () => {
-    const text = formatCard({
+    const screen = formatCard({
       asset: sol,
       quote: { status: 'ready', quote: { price: NaN, changePercent: NaN } },
       listening: true,
     });
-    expect(text).toContain('price unavailable');
+    expect(screen.body).toContain('price unavailable');
   });
 
-  it('shows the held quantity and PnL in place of the spacer', () => {
-    const text = formatCard({
+  it('shows the held quantity and PnL as the last line of the frame', () => {
+    const screen = formatCard({
       asset: sol,
       quote: { status: 'ready', quote: { price: 150, changePercent: -1 } },
       holding: { qty: 0.25, avgPrice: 200 },
-      hint: 'tap: buy $50 (testnet)',
       listening: true,
     });
-    expect(text.split('\n').slice(4)).toEqual([
-      '150.00 USD   -1.00%',
-      'PnL -12.50 USD   held 0.25 SOL',
-      'tap: buy $50 (testnet)',
-    ]);
+    expect(screen.body.split('\n').at(-1)).toBe('PnL -12.50 USD   held 0.25 SOL');
   });
 
   it('keeps the PnL when a long quantity has to be cut', () => {
-    const text = formatCard({
+    const screen = formatCard({
       asset: { ...sol, symbol: 'SHIB' },
       quote: { status: 'ready', quote: { price: 0.00001, changePercent: 1 } },
       holding: { qty: 1234567890.123456, avgPrice: 0.000011 },
       listening: true,
     });
-    expect(text.split('\n')[5]).toMatch(/^PnL -1234\.57 USD {3}held 1234567890\.1.*\.\.\.$/);
+    expect(screen.body.split('\n').at(-1)).toMatch(/^PnL -1234\.57 USD {3}held 12345.*\.\.\.$/);
   });
 
   it('hides a position too small to show', () => {
-    const text = formatCard({
+    const screen = formatCard({
       asset: sol,
       quote: { status: 'ready', quote: { price: 150, changePercent: 1 } },
       holding: { qty: 1e-8, avgPrice: 100 },
       listening: true,
     });
-    expect(text).not.toContain('PnL');
+    expect(screen.body).not.toContain('PnL');
   });
 
   it('waits for the price before showing a PnL', () => {
-    const text = formatCard({
+    const screen = formatCard({
       asset: sol,
       quote: { status: 'loading' },
       holding: { qty: 0.25, avgPrice: 200 },
       listening: true,
     });
-    expect(text).not.toContain('held');
+    expect(screen.body).not.toContain('held');
   });
 
-  it('adds the action hint after a blank line', () => {
-    const text = formatCard({
-      asset: sol,
-      quote: { status: 'loading' },
-      hint: 'tap: buy $50 (testnet)',
-      listening: true,
-    });
-    expect(text.split('\n').slice(-2)).toEqual(['', 'tap: buy $50 (testnet)']);
+  it('leaves the hint bar empty without an action', () => {
+    const screen = formatCard({ asset: sol, quote: { status: 'loading' }, listening: true });
+    expect(screen.hint).toBe('');
   });
 });
 
 describe('formatIdle', () => {
   it('tells the user how to start listening when paused', () => {
-    expect(formatIdle(false)).toContain('Long press to listen');
+    expect(formatIdle(false).hint).toBe('Long press to listen');
+  });
+
+  it('says it is listening while the mic is on', () => {
+    expect(formatIdle(true).body).toContain('Listening for assets...');
   });
 });
