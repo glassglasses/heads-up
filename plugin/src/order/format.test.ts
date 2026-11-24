@@ -17,7 +17,7 @@ const card: Card = {
 
 describe('formatOrder', () => {
   it('always says testnet on the confirm screen', () => {
-    const screen = formatScreen({ kind: 'confirm', card, quoteUsd: 50 });
+    const screen = formatScreen({ kind: 'confirm', card, quoteUsd: 50, venue: 'binance' });
     expect([screen.body.split('\n').slice(0, 2), screen.hint]).toEqual([
       ['Buy $50 SOL', 'on Binance testnet?'],
       'tap: confirm   swipe: cancel',
@@ -36,6 +36,7 @@ describe('formatOrder', () => {
         partial: false,
       },
       earlier: false,
+      venue: 'binance',
     });
     expect(text).toContain('Filled 0.267123 SOL');
     expect(text).toContain('at 187.31 (testnet)');
@@ -48,6 +49,7 @@ describe('formatOrder', () => {
       card,
       fill: { pair: 'SOLUSDT', qty: 0.1, avgPrice: 200, quoteSpent: 20, partial: true },
       earlier: false,
+      venue: 'binance',
     });
     expect(text).toContain('Partially filled 0.1 SOL');
   });
@@ -58,6 +60,7 @@ describe('formatOrder', () => {
       card,
       fill: { pair: 'SOLUSDT', qty: 0.1, avgPrice: 200, quoteSpent: 20, partial: false },
       earlier: true,
+      venue: 'binance',
     });
     expect(text).toContain('Already bought on this card');
   });
@@ -84,12 +87,27 @@ describe('formatOrder', () => {
       partial: true,
     };
     const screens = [
-      formatScreen({ kind: 'filled', card, fill, earlier: true }),
+      formatScreen({ kind: 'filled', card, fill, earlier: true, venue: 'hyperliquid' }),
+      formatScreen({ kind: 'confirm', card, quoteUsd: 100, venue: 'hyperliquid' }),
       formatScreen({ kind: 'unknown', card }),
       formatScreen({ kind: 'submitting', card }),
     ];
     const widest = Math.max(...screens.flatMap((s) => s.body.split('\n').map((l) => l.length)));
     const failed = formatScreen({ kind: 'failed', card, reason: 'insufficient balance' });
     expect([widest <= BODY_CHARS, failed.hint]).toEqual([true, 'tap to close, tap again to retry']);
+  });
+
+  it('names Hyperliquid as a testnet perp long on the confirm screen', () => {
+    const screen = formatScreen({ kind: 'confirm', card, quoteUsd: 50, venue: 'hyperliquid' });
+    expect(screen.body.split('\n').slice(0, 2)).toEqual([
+      'Long $50 SOL perp',
+      'on Hyperliquid testnet?',
+    ]);
+  });
+
+  it('shows a Hyperliquid fill as USDC notional', () => {
+    const fill = { pair: 'SOLUSDT', qty: 0.26, avgPrice: 190, quoteSpent: 49.4, partial: false };
+    const text = formatOrder({ kind: 'filled', card, fill, earlier: false, venue: 'hyperliquid' });
+    expect(text).toContain('notional 49.40 USDC');
   });
 });

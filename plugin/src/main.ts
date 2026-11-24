@@ -6,7 +6,7 @@ import { ALERT_CHECK_MS, createAlertWatcher } from './alerts/watcher.ts';
 import { createGlassesChart } from './chart/glasses-chart.ts';
 import { CHART_HEIGHT, CHART_WIDTH, renderCandles } from './chart/render.ts';
 import { formatIdle } from './cards/format.ts';
-import { ORDER_AMOUNTS, readConfig, storedOrderUsd } from './config.ts';
+import { ORDER_AMOUNTS, readConfig, storedOrderUsd, storedVenue } from './config.ts';
 import { DEMO_MARKER_PREFIX, demoRequested, playDemo } from './demo.ts';
 import { createDisplay } from './display.ts';
 import { screenText, type Screen } from './screen.ts';
@@ -22,6 +22,7 @@ const TRANSCRIPT_KEEP_CHARS = 2_000;
 const ERROR_CHARS = 120;
 const MODE_KEY = 'listeningMode';
 const AMOUNT_KEY = 'orderUsd';
+const VENUE_KEY = 'venue';
 const DISPLAY_LOG_PREFIX = '[heads-up display] ';
 const LATENCY_LOG_PREFIX = '[heads-up latency] ';
 const LATENCY_LOG_MS = 30_000;
@@ -75,10 +76,13 @@ async function main() {
       bridge.getLocalStorage(key).catch(() => ''),
       new Promise<string>((resolve) => setTimeout(() => resolve(''), STORAGE_TIMEOUT_MS)),
     ]);
-  const [storedMode, storedAmount] = await Promise.all([
+  const [storedMode, storedAmount, storedVenueName] = await Promise.all([
     readStored(MODE_KEY),
     readStored(AMOUNT_KEY),
+    readStored(VENUE_KEY),
   ]);
+  const venue = storedVenue(storedVenueName);
+  phone.setVenue(venue);
   const orderUsd = storedOrderUsd(storedAmount, config.orderUsd);
   phone.setOrderUsd(orderUsd);
   const mode: ListeningMode = storedMode === 'on-demand' ? 'on-demand' : 'continuous';
@@ -109,6 +113,7 @@ async function main() {
     matcher: createMatcher([...lexicon]),
     api,
     orderUsd,
+    venue,
     setMic: (on) =>
       config.sttMode === 'deepgram'
         ? bridge.audioControl(on, AudioInputSource.Glasses)
@@ -154,6 +159,11 @@ async function main() {
   phone.onOrderUsdChange((usd) => {
     app.setOrderUsd(usd);
     void bridge.setLocalStorage(AMOUNT_KEY, String(usd)).catch(() => {});
+  });
+
+  phone.onVenueChange((next) => {
+    app.setVenue(next);
+    void bridge.setLocalStorage(VENUE_KEY, next).catch(() => {});
   });
 
   phone.onModeChange((next) => {

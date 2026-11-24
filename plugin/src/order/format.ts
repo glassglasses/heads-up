@@ -1,5 +1,8 @@
 import { BODY_CHARS, formatPrice, formatQty, truncate } from '../cards/format.ts';
+import type { Venue } from '../config.ts';
 import type { Screen } from '../screen.ts';
+
+const VENUE_NAMES: Record<Venue, string> = { binance: 'Binance', hyperliquid: 'Hyperliquid' };
 import type { OrderView } from './flow.ts';
 
 const STATUS = 'order   testnet';
@@ -13,8 +16,10 @@ function body(view: OrderView): string[] {
   switch (view.kind) {
     case 'confirm':
       return [
-        `Buy $${view.quoteUsd} ${symbol}`,
-        'on Binance testnet?',
+        view.venue === 'hyperliquid'
+          ? `Long $${view.quoteUsd} ${symbol} perp`
+          : `Buy $${view.quoteUsd} ${symbol}`,
+        `on ${VENUE_NAMES[view.venue]} testnet?`,
         '',
         'cancels by itself in 8 s',
       ];
@@ -29,7 +34,9 @@ function body(view: OrderView): string[] {
         ...(view.earlier ? ['Already bought on this card'] : []),
         `${verb} ${formatQty(fill.qty)} ${baseAsset(fill.pair)}`,
         `at ${formatPrice(fill.avgPrice) ?? '?'} (testnet)`,
-        `spent ${fill.quoteSpent.toFixed(2)} USDT`,
+        `${view.venue === 'hyperliquid' ? 'notional' : 'spent'} ${fill.quoteSpent.toFixed(2)} ${
+          view.venue === 'hyperliquid' ? 'USDC' : 'USDT'
+        }`,
       ];
     }
     case 'failed':

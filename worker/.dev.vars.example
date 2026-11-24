@@ -7,3 +7,7 @@ ANTHROPIC_API_KEY=
 FINNHUB_API_KEY=
 TELEGRAM_BOT_TOKEN=
 TELEGRAM_CHAT_ID=
+# Hyperliquid TESTNET only (app.hyperliquid-testnet.xyz): an API wallet private key approved
+# for the testnet account, and that account's address. Never put a mainnet key here.
+HL_AGENT_KEY=
+HL_ACCOUNT=

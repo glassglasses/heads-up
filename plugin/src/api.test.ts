@@ -99,7 +99,8 @@ describe('createApi', () => {
 });
 
 describe('orders', () => {
-  const order = { cardId: 'abc', attempt: 1, pair: 'SOLUSDT', quoteUsd: 50 };
+  const sent = { cardId: 'abc', attempt: 1, pair: 'SOLUSDT', quoteUsd: 50 };
+  const order = { ...sent, venue: 'binance' as const };
   const fill = { pair: 'SOLUSDT', qty: 0.25, avgPrice: 200, quoteSpent: 50, partial: false };
 
   it('posts the order and reads a fill', async () => {
@@ -107,8 +108,14 @@ describe('orders', () => {
     await expect(api.placeOrder(order)).resolves.toEqual({ status: 'filled', fill });
     expect(fetcher.mock.calls[0]?.[1]).toMatchObject({
       method: 'POST',
-      body: JSON.stringify(order),
+      body: JSON.stringify(sent),
     });
+  });
+
+  it('sends a Hyperliquid order to its own route', async () => {
+    const { api, fetcher } = apiWith(Response.json({ status: 'filled', ...fill }));
+    await api.placeOrder({ ...order, venue: 'hyperliquid' });
+    expect(fetcher.mock.calls[0]?.[0]).toBe('https://w.example/hl/order');
   });
 
   it('reads a rejection as failed', async () => {
@@ -157,9 +164,20 @@ describe('orders', () => {
   });
 
   it('polls with the client order id and pair', async () => {
-    const { api, fetcher } = apiWith(Response.json({ status: 'pending' }, { status: 202 }));
-    await expect(api.pollOrder('abc-1', 'SOLUSDT')).resolves.toEqual({ status: 'pending' });
-    expect(fetcher.mock.calls[0]?.[0]).toBe('https://w.example/order/abc-1?pair=SOLUSDT');
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockImplementation(() =>
+        Promise.resolve(Response.json({ status: 'pending' }, { status: 202 })),
+      );
+    const api = createApi({ baseUrl: 'https://w.example', appKey: 'k', fetch: fetcher });
+    await expect(api.pollOrder('abc-1', 'SOLUSDT', 'binance')).resolves.toEqual({
+      status: 'pending',
+    });
+    await api.pollOrder('abc-1', 'SOLUSDT', 'hyperliquid');
+    expect(fetcher.mock.calls.map((c) => c[0])).toEqual([
+      'https://w.example/order/abc-1?pair=SOLUSDT',
+      'https://w.example/hl/order/abc-1?pair=SOLUSDT',
+    ]);
   });
 });
 

@@ -1,5 +1,6 @@
 import { isCandle, type Candle } from './chart/candles.ts';
 import type { Holding, Odds, QuoteView } from './cards/format.ts';
+import type { Venue } from './config.ts';
 
 export interface OrderFill {
   pair: string;
@@ -19,7 +20,10 @@ export interface OrderRequest {
   attempt: number;
   pair: string;
   quoteUsd: number;
+  venue: Venue;
 }
+
+const ORDER_PATHS: Record<Venue, string> = { binance: '/order', hyperliquid: '/hl/order' };
 
 export interface WhyRequest {
   symbol: string;
@@ -38,7 +42,7 @@ export interface Api {
   getQuote(pair: string): Promise<QuoteView>;
   getWhy(request: WhyRequest): Promise<WhyResult>;
   placeOrder(request: OrderRequest): Promise<OrderResult>;
-  pollOrder(clientOrderId: string, pair: string): Promise<OrderResult>;
+  pollOrder(clientOrderId: string, pair: string, venue: Venue): Promise<OrderResult>;
   /** The testnet position on a pair, or null when nothing is held. */
   getPosition(pair: string): Promise<Holding | null>;
   /** The live Polymarket market about the asset, read-only; `null` when none is in play. */
@@ -201,10 +205,10 @@ export function createApi(options: ApiOptions): Api {
       }
       return { reason: body.reason, kind };
     },
-    async placeOrder(order) {
+    async placeOrder({ venue, ...order }) {
       try {
         const body = await request(
-          '/order',
+          ORDER_PATHS[venue],
           { method: 'POST', body: JSON.stringify(order) },
           (status) => ORDER_STATUSES.has(status),
         );
@@ -256,8 +260,8 @@ export function createApi(options: ApiOptions): Api {
         throw new Error(SHARE_ERRORS[errorCode(err) ?? ''] ?? 'alert post failed', { cause: err });
       }
     },
-    async pollOrder(clientOrderId, pair) {
-      const path = `/order/${encodeURIComponent(clientOrderId)}?pair=${encodeURIComponent(pair)}`;
+    async pollOrder(clientOrderId, pair, venue) {
+      const path = `${ORDER_PATHS[venue]}/${encodeURIComponent(clientOrderId)}?pair=${encodeURIComponent(pair)}`;
       return toOrderResult(await request(path, {}, (status) => ORDER_STATUSES.has(status)));
     },
   };

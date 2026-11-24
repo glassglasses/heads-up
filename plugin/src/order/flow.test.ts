@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { OrderRequest, OrderResult } from '../api.ts';
 import type { Card, CardTimers } from '../cards/controller.ts';
+import type { Venue } from '../config.ts';
 import {
   CONFIRM_TIMEOUT_MS,
   MAX_POLLS,
@@ -55,10 +56,12 @@ describe('createOrderFlow', () => {
   let views: (OrderView | null)[];
   let placed: OrderRequest[];
   let polled: string[];
+  let polledVenues: Venue[];
   let placeResult: () => Promise<OrderResult>;
   let pollResult: () => Promise<OrderResult>;
   let flow: OrderFlow;
   let amount: number;
+  let venue: Venue;
 
   const kinds = () => views.map((v) => v?.kind ?? null);
 
@@ -71,9 +74,11 @@ describe('createOrderFlow', () => {
   beforeEach(() => {
     timers = new ManualTimers();
     amount = 50;
+    venue = 'binance';
     views = [];
     placed = [];
     polled = [];
+    polledVenues = [];
     placeResult = () => Promise.resolve({ status: 'filled', fill });
     pollResult = () => Promise.resolve({ status: 'pending' });
     flow = createOrderFlow({
@@ -82,12 +87,14 @@ describe('createOrderFlow', () => {
           placed.push(request);
           return placeResult();
         },
-        pollOrder: (id) => {
+        pollOrder: (id, _pair, pollVenue) => {
           polled.push(id);
+          polledVenues.push(pollVenue);
           return pollResult();
         },
       },
       quoteUsd: () => amount,
+      venue: () => venue,
       timers,
       onView: (view) => views.push(view),
     });
@@ -115,7 +122,9 @@ describe('createOrderFlow', () => {
     flow.tap(card);
     flow.tap(card);
     await settle();
-    expect(placed).toEqual([{ cardId: 'c0ffee', attempt: 1, pair: 'SOLUSDT', quoteUsd: 50 }]);
+    expect(placed).toEqual([
+      { cardId: 'c0ffee', attempt: 1, pair: 'SOLUSDT', quoteUsd: 50, venue: 'binance' },
+    ]);
     expect(kinds()).toEqual(['confirm', 'submitting', 'filled']);
     expect(views.at(-1)).toMatchObject({ earlier: false });
   });
@@ -125,7 +134,10 @@ describe('createOrderFlow', () => {
     amount = 100;
     flow.tap(card);
     await settle();
-    expect([views[0], placed[0]?.quoteUsd]).toEqual([{ kind: 'confirm', card, quoteUsd: 50 }, 50]);
+    expect([views[0], placed[0]?.quoteUsd]).toEqual([
+      { kind: 'confirm', card, quoteUsd: 50, venue: 'binance' },
+      50,
+    ]);
   });
 
   it('does not let the confirm timeout fire after submitting', async () => {
@@ -186,6 +198,35 @@ describe('createOrderFlow', () => {
     expect(placed.map((p) => [p.attempt, p.quoteUsd])).toEqual([
       [1, 50],
       [1, 50],
+    ]);
+  });
+
+  it('sends and polls on the venue shown on the confirm screen', async () => {
+    placeResult = () => Promise.resolve({ status: 'pending' });
+    venue = 'hyperliquid';
+    flow.tap(card);
+    venue = 'binance';
+    flow.tap(card);
+    await settle();
+    timers.advance(POLL_INTERVAL_MS);
+    await settle();
+    expect([placed[0]?.venue, polledVenues]).toEqual(['hyperliquid', ['hyperliquid']]);
+  });
+
+  it('retries an unresolved attempt on its original venue', async () => {
+    placeResult = () => Promise.resolve({ status: 'pending' });
+    venue = 'hyperliquid';
+    await confirmAndSubmit();
+    for (let i = 0; i < MAX_POLLS; i++) {
+      timers.advance(POLL_INTERVAL_MS);
+      await settle();
+    }
+    flow.cancel();
+    venue = 'binance';
+    await confirmAndSubmit();
+    expect(placed.map((p) => [p.attempt, p.venue])).toEqual([
+      [1, 'hyperliquid'],
+      [1, 'hyperliquid'],
     ]);
   });
 
