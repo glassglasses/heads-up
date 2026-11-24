@@ -47,7 +47,11 @@ function body(view: OrderView): string[] {
 }
 
 function hint(view: OrderView): string {
-  if (view.kind === 'confirm') return 'tap: confirm   swipe: cancel';
+  if (view.kind === 'confirm') {
+    return view.adjustable
+      ? 'tap: confirm   swipe: amount   hold: cancel'
+      : 'tap: confirm   swipe: cancel';
+  }
   if (view.kind === 'failed') return 'tap to close, tap again to retry';
   return '';
 }

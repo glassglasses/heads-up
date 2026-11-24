@@ -602,12 +602,19 @@ describe('createHeadsUp orders', () => {
     expect(screens.at(-1)).toContain('Filled 0.25 SOL');
   });
 
-  it('cancels the confirm screen with a swipe and keeps the card', async () => {
+  it('cancels the confirm screen with a long press and keeps the card', async () => {
     const { app, screens, requests } = await appWithCard(noOrders.placeOrder);
     app.handleGesture('tap');
-    app.handleGesture('swipe-down');
+    app.handleGesture('long-press');
     expect(requests).toEqual([]);
     expect(screens.at(-1)).toContain('SOL  Solana');
+  });
+
+  it('changes the amount with a swipe on the confirm screen', async () => {
+    const { app, screens } = await appWithCard(noOrders.placeOrder);
+    app.handleGesture('tap');
+    app.handleGesture('swipe-up');
+    expect(screens.at(-1)).toContain('Buy $100 SOL');
   });
 
   it('does not order from a history card', async () => {

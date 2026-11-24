@@ -81,8 +81,11 @@ async function main() {
   at = await waitFor('Solana card with a price', at, screenWith('SOL', ' USD'));
   await input('click');
   at = await waitFor('testnet confirm for SOL', at, screenWith('SOL\non Binance testnet?'));
-  await input('down');
-  at = await waitFor('confirm cancelled, SOL card back', at, (e) => {
+  await input('up');
+  at = await waitFor('amount raised to $100 by a swipe', at, screenWith('Buy $100 SOL'));
+  await input('long_press');
+  await input('long_press_release');
+  at = await waitFor('confirm cancelled by a long press, SOL card back', at, (e) => {
     const screen = screenOf(e);
     return screen !== null && screen.includes('SOL') && !screen.startsWith('order');
   });
