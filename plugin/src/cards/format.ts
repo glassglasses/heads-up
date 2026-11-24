@@ -1,3 +1,4 @@
+import type { Screen } from '../screen.ts';
 import type { CardAsset } from './controller.ts';
 
 export interface QuoteView {
@@ -27,11 +28,13 @@ export interface CardView {
 }
 
 export const LINE_CHARS = 44;
+// The frame's border and padding take a few characters off each body line.
+export const BODY_CHARS = 40;
+// The chart image covers the right half of the frame's first lines.
+export const BESIDE_CHART_CHARS = 20;
 export const WHY_MAX_LINES = 2;
-const TOP_PADDING_LINES = 2;
-const SYMBOL_COLUMN = 6;
-const LISTENING_MARK = '[mic]';
-const PAUSED_MARK = '[mic off]';
+const LISTENING_MARK = 'mic on';
+const PAUSED_MARK = 'mic off';
 const PRICE_DECIMALS_ABOVE_ONE = 2;
 const PRICE_SIGNIFICANT_BELOW_ONE = 4;
 const PRICE_MAX_DECIMALS = 8;
@@ -75,7 +78,10 @@ function holdingLine(view: CardView): string | null {
   const sign = pnl > 0 ? '+' : pnl < 0 ? '-' : '';
   const amount = Math.abs(pnl).toFixed(USD_DECIMALS);
   // PnL first: truncation then shortens the quantity, never the PnL.
-  return truncate('PnL ' + sign + amount + ' USD   held ' + shownQty + ' ' + view.asset.symbol);
+  return truncate(
+    'PnL ' + sign + amount + ' USD   held ' + shownQty + ' ' + view.asset.symbol,
+    BODY_CHARS,
+  );
 }
 
 function singleLine(text: string): string {
@@ -111,40 +117,45 @@ export function wrap(text: string, maxLines: number, width: number = LINE_CHARS)
   );
 }
 
-function screen(listening: boolean, prefix: string, body: string[]): string {
-  const mark = listening ? LISTENING_MARK : PAUSED_MARK;
-  const header = truncate(`${prefix}${mark}`);
-  return [header, ...Array<string>(TOP_PADDING_LINES).fill(''), ...body].join('\n');
+export function statusLine(listening: boolean, prefix = ''): string {
+  return truncate(`${prefix}${listening ? LISTENING_MARK : PAUSED_MARK}`);
 }
 
-function quoteLine(quote: QuoteState): string {
-  if (quote.status === 'loading') return 'loading price...';
-  const price = quote.status === 'ready' ? formatPrice(quote.quote.price) : null;
-  const change = quote.status === 'ready' ? formatChange(quote.quote.changePercent) : null;
-  if (price === null) return 'price unavailable';
-  return truncate(change === null ? `${price} USD` : `${price} USD   ${change}`);
+function quoteLines(quote: QuoteState): [string, string] {
+  if (quote.status === 'loading') return ['loading price...', ''];
+  if (quote.status === 'error') return ['price unavailable', ''];
+  const price = formatPrice(quote.quote.price);
+  if (price === null) return ['price unavailable', ''];
+  const change = formatChange(quote.quote.changePercent);
+  return [`${price} USD`, change === null ? '' : `${change}  24h`];
 }
 
-export function formatCard(view: CardView): string {
-  const title = truncate(`${view.asset.symbol.padEnd(SYMBOL_COLUMN)}${view.asset.name}`);
-  const position = view.position ? `${view.position.index}/${view.position.total}  ` : '';
+export function formatCard(view: CardView): Screen {
+  const [price, change] = quoteLines(view.quote);
   const holding = holdingLine(view);
+  const beside = [`${view.asset.symbol}  ${view.asset.name}`, price, change];
   const body = [
-    title,
-    quoteLine(view.quote),
+    ...beside.map((line) => truncate(line, BESIDE_CHART_CHARS)),
+    '',
+    ...wrap(view.why ?? '', WHY_MAX_LINES, BODY_CHARS),
     ...(holding === null ? [] : [holding]),
-    ...wrap(view.why ?? '', WHY_MAX_LINES),
   ];
-  // The holding line takes the spacer's place so the card keeps the same height.
-  if (view.hint) body.push(...(holding === null ? [''] : []), truncate(view.hint));
-  return screen(view.listening, position, body);
+  const position = view.position ? `${view.position.index}/${view.position.total}   ` : '';
+  return {
+    status: statusLine(view.listening, position),
+    body: body.join('\n'),
+    hint: truncate(view.hint ?? ''),
+  };
 }
 
 export function formatIdle(
   listening: boolean,
   mode: 'continuous' | 'on-demand' = 'continuous',
-): string {
+): Screen {
   const paused = mode === 'on-demand' ? 'Long press to listen for 10 s' : 'Long press to listen';
-  const hint = listening ? 'Listening for assets...' : paused;
-  return screen(listening, '', ['Heads Up', hint]);
+  return {
+    status: statusLine(listening),
+    body: ['Heads Up', '', listening ? 'Listening for assets...' : 'Not listening'].join('\n'),
+    hint: listening ? 'Say an asset name, e.g. "solana"' : paused,
+  };
 }

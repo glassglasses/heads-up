@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Card } from '../cards/controller.ts';
-import { LINE_CHARS } from '../cards/format.ts';
-import { formatOrder } from './format.ts';
+import { BODY_CHARS, LINE_CHARS } from '../cards/format.ts';
+import { screenText } from '../screen.ts';
+import { formatOrder as formatScreen } from './format.ts';
+
+const formatOrder = (...args: Parameters<typeof formatScreen>) => screenText(formatScreen(...args));
 
 const card: Card = {
   id: 'c',
@@ -14,9 +17,11 @@ const card: Card = {
 
 describe('formatOrder', () => {
   it('always says testnet on the confirm screen', () => {
-    expect(formatOrder({ kind: 'confirm', card, quoteUsd: 50 })).toContain(
-      'Buy $50 SOL on Binance testnet?',
-    );
+    const screen = formatScreen({ kind: 'confirm', card, quoteUsd: 50 });
+    expect([screen.body.split('\n').slice(0, 2), screen.hint]).toEqual([
+      ['Buy $50 SOL', 'on Binance testnet?'],
+      'tap: confirm   swipe: cancel',
+    ]);
   });
 
   it('shows a fill with quantity, price and amount', () => {
@@ -62,7 +67,11 @@ describe('formatOrder', () => {
   });
 
   it('keeps every line within the width', () => {
-    const text = formatOrder({ kind: 'failed', card, reason: 'x'.repeat(200) });
-    expect(Math.max(...text.split('\n').map((l) => l.length))).toBeLessThanOrEqual(LINE_CHARS);
+    const screen = formatScreen({ kind: 'failed', card, reason: 'x'.repeat(200) });
+    const widest = (text: string) => Math.max(...text.split('\n').map((l) => l.length));
+    expect([widest(screen.body) <= BODY_CHARS, widest(screen.hint) <= LINE_CHARS]).toEqual([
+      true,
+      true,
+    ]);
   });
 });

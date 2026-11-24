@@ -27,12 +27,13 @@ Not verified live yet, because the accounts do not exist: Deepgram streaming, Bi
 
 1. **Listen**: the glasses microphone streams 16 kHz audio to Deepgram (Nova-3) with a 30 s token minted by the backend, so the plugin never holds a provider key. Up to 100 asset names (Deepgram's limit) are sent as key terms to help recognition.
 2. **Recognize**: a local detector matches the transcript against a lexicon generated from Binance pairs, with spoken aliases ("bitcoin", "b t c", "nvidia"). Ambiguous words (link, one, apple, near...) only count with a finance word nearby. A card appears on a final result or on two agreeing interim results.
-3. **Show**: one card at a time on the 576x288 display: symbol, name, price, 24h change, then the explanation line. A small chart of the hourly closes over the last 24 h sits in the top-right corner, with a dashed line at the price 24 h ago. If the testnet account holds the asset, the card also shows the quantity and the PnL at the current price, computed from the account's own trades at average cost. Swipe to browse earlier cards.
+3. **Show**: one card at a time on the 576x288 display, split into a dim status bar (microphone, history position), a framed card and a dim hint bar with the available gesture. The frame holds symbol, name, price and 24h change on the left, a chart of the hourly closes over the last 24 h on the right with a dashed line at the price 24 h ago, then the explanation line. If the testnet account holds the asset, the card also shows the quantity and the PnL at the current price, computed from the account's own trades at average cost. Swipe to browse earlier cards.
 4. **Explain**: the backend fetches recent headlines and asks Claude Haiku 5.5 for a one-line reason that must point to one of them and may only use numbers from it; otherwise the card shows "no clear catalyst". Moves under 1.5% show "flat over 24h" without asking the model. If news or the model is unavailable, the card simply has no explanation line. The price never comes from the model.
 5. **Act**: tap shows "Buy $50 SOL on Binance testnet?", tap again places a MARKET order. The amount ($25, $50 or $100) is a setting on the phone screen; an open confirm screen keeps the amount it shows. If the response is lost, the plugin polls the order instead of sending it again.
 6. **Share**: the phone screen (dark companion page) lists the last five cards as tiles with price, colored 24h change and the same 24 h chart; "Share to Telegram" posts the asset with its Binance price and 24h change to a group through a bot. The backend accepts only a pair from the lexicon and writes the message itself, so the bundled app key cannot be used to post free text.
 
-![SOL card with its 24 h chart, in the Even Hub simulator](docs/screenshots/m5-sparkline.png)
+![SOL card in its frame with the 24 h chart, in the Even Hub simulator](docs/screenshots/m6-framed-card.png)
+![Order confirm screen with the gesture hint bar](docs/screenshots/m6-framed-confirm.png)
 
 <img src="docs/screenshots/m6-phone.png" alt="Phone companion page with transcript, recent cards and settings" width="300">
 
