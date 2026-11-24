@@ -6,13 +6,21 @@ export const BINANCE_MARKET_DATA_URL = 'https://data-api.binance.vision/api/v3/t
 export const BINANCE_KLINES_URL = 'https://data-api.binance.vision/api/v3/klines';
 // 25 hourly closes: the first one is about 24 h old, matching the ticker's 24 h change.
 export const SPARK_POINTS = 25;
+// One candle per hour of the last 24 h; the newest one is the hour in progress.
+export const CANDLE_COUNT = 24;
 export const QUOTE_TTL_MS = 15_000;
 const QUOTE_CACHE_SIZE = 256;
 const UPSTREAM_TIMEOUT_MS = 5_000;
 const PAIR_PATTERN = /^[A-Z0-9]{2,20}USDT$/;
 const BINANCE_BAD_REQUEST = 400;
 const BINANCE_INVALID_SYMBOL = -1121;
+const KLINE_OPEN_INDEX = 1;
+const KLINE_HIGH_INDEX = 2;
+const KLINE_LOW_INDEX = 3;
 const KLINE_CLOSE_INDEX = 4;
+
+/** Open, high, low, close. */
+export type Candle = [number, number, number, number];
 
 export interface Quote {
   pair: string;
@@ -23,6 +31,8 @@ export interface Quote {
   closeTime: number;
   /** Hourly closes over the last 24 h, oldest first; missing when klines are unavailable. */
   spark?: number[];
+  /** Hourly candles over the last 24 h, oldest first; missing when klines are unavailable. */
+  candles?: Candle[];
 }
 
 interface BinanceTicker24h {
@@ -83,18 +93,33 @@ export async function fetchQuote(fetcher: typeof fetch, pair: string): Promise<L
   }
 }
 
-async function fetchSpark(fetcher: typeof fetch, pair: string): Promise<number[] | null> {
+function candleOf(row: unknown): Candle | null {
+  if (!Array.isArray(row)) return null;
+  const [open, high, low, close] = [
+    KLINE_OPEN_INDEX,
+    KLINE_HIGH_INDEX,
+    KLINE_LOW_INDEX,
+    KLINE_CLOSE_INDEX,
+  ].map((index) => decimal(row[index]));
+  if (open == null || high == null || low == null || close == null) return null;
+  if (low <= 0 || high < Math.max(open, close) || low > Math.min(open, close)) return null;
+  return [open, high, low, close];
+}
+
+async function fetchHistory(
+  fetcher: typeof fetch,
+  pair: string,
+): Promise<{ spark: number[]; candles: Candle[] } | null> {
   try {
     const url = `${BINANCE_KLINES_URL}?symbol=${pair}&interval=1h&limit=${SPARK_POINTS}`;
     const res = await fetcher(url, { signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
     if (!res.ok) return null;
     const rows: unknown = await res.json();
-    if (!Array.isArray(rows)) return null;
-    const closes = rows.map((row: unknown) =>
-      Array.isArray(row) ? decimal(row[KLINE_CLOSE_INDEX]) : null,
-    );
-    if (closes.length < 2 || closes.some((c) => c === null || c <= 0)) return null;
-    return closes as number[];
+    if (!Array.isArray(rows) || rows.length < 2) return null;
+    const candles = rows.map(candleOf);
+    if (candles.some((c) => c === null)) return null;
+    const valid = candles as Candle[];
+    return { spark: valid.map((c) => c[3]), candles: valid.slice(-CANDLE_COUNT) };
   } catch {
     return null;
   }
@@ -111,14 +136,14 @@ export function quoteRoute(fetcher: typeof fetch, now: () => number) {
     const pair = raw.toUpperCase();
     const cached = cache.get(pair);
     if (cached) return c.json(cached);
-    const [result, spark] = await Promise.all([
+    const [result, history] = await Promise.all([
       fetchQuote(fetcher, pair),
-      fetchSpark(fetcher, pair),
+      fetchHistory(fetcher, pair),
     ]);
     if ('error' in result) {
       return c.json({ error: result.error }, result.error === 'unknown_pair' ? 404 : 502);
     }
-    const quote = spark ? { ...result.quote, spark } : result.quote;
+    const quote = history ? { ...result.quote, ...history } : result.quote;
     cache.set(pair, quote);
     return c.json(quote);
   });

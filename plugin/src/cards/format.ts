@@ -1,3 +1,4 @@
+import type { Candle } from '../chart/candles.ts';
 import type { Screen } from '../screen.ts';
 import type { CardAsset } from './controller.ts';
 
@@ -6,6 +7,8 @@ export interface QuoteView {
   changePercent: number;
   /** Hourly closes over the last 24 h, oldest first. */
   spark?: number[];
+  /** Hourly candles over the last 24 h, oldest first. */
+  candles?: Candle[];
 }
 
 export interface Holding {

@@ -49,6 +49,21 @@ describe('createApi', () => {
     ]);
   });
 
+  it('keeps valid candles and drops inconsistent ones', async () => {
+    const candles = [
+      [1, 2, 1, 2],
+      [2, 3, 1, 1.5],
+    ];
+    const good = apiWith(Response.json({ price: 2, changePercent: 1, candles }));
+    const bad = apiWith(
+      Response.json({ price: 2, changePercent: 1, candles: [...candles, [2, 1, 1, 2]] }),
+    );
+    expect([await good.api.getQuote('SOLUSDT'), await bad.api.getQuote('SOLUSDT')]).toEqual([
+      { price: 2, changePercent: 1, candles },
+      { price: 2, changePercent: 1 },
+    ]);
+  });
+
   it('shares a pair and explains a refusal', async () => {
     const ok = apiWith(Response.json({ shared: true }));
     await ok.api.share('SOLUSDT');

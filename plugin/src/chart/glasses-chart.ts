@@ -1,10 +1,10 @@
-export interface ChartSink {
+export interface ChartSink<T> {
   /** Shows the series, or clears the chart area with `null`. */
-  show(values: readonly number[] | null): void;
+  show(values: T | null): void;
 }
 
-export interface GlassesChartOptions {
-  render(values: readonly number[] | null): Promise<Uint8Array>;
+export interface GlassesChartOptions<T> {
+  render(values: T | null): Promise<Uint8Array>;
   send(image: Uint8Array): Promise<boolean>;
   onError(error: Error): void;
   /** Waits before each write so the lighter text update goes over BLE first. */
@@ -16,19 +16,19 @@ export const CHART_SETTLE_MS = 300;
 const UNKNOWN = '';
 const BLANK = 'none';
 
-const keyOf = (values: readonly number[] | null) => (values ? values.join(',') : BLANK);
+const keyOf = (values: unknown) => (values === null ? BLANK : JSON.stringify(values));
 const asError = (err: unknown) => (err instanceof Error ? err : new Error(String(err)));
 const defaultSettle = () =>
   new Promise<void>((resolve) => globalThis.setTimeout(resolve, CHART_SETTLE_MS));
 
 /** One image write at a time; the latest request wins, repeats are skipped. */
-export function createGlassesChart(options: GlassesChartOptions): ChartSink {
+export function createGlassesChart<T>(options: GlassesChartOptions<T>): ChartSink<T> {
   const settle = options.settle ?? defaultSettle;
   let shownKey = UNKNOWN;
-  let wanted: { key: string; values: readonly number[] | null } | null = null;
+  let wanted: { key: string; values: T | null } | null = null;
   let busy = false;
 
-  const write = async (values: readonly number[] | null) => {
+  const write = async (values: T | null) => {
     if (!(await options.send(await options.render(values)))) {
       throw new Error('chart image update rejected');
     }
