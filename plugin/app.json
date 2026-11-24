@@ -13,7 +13,11 @@
     {
       "name": "network",
       "desc": "Streams audio to speech-to-text and fetches prices, news and testnet orders from the Heads Up backend.",
-      "whitelist": ["https://api.deepgram.com", "wss://api.deepgram.com"]
+      "whitelist": [
+        "https://api.deepgram.com",
+        "wss://api.deepgram.com",
+        "https://heads-up-worker.heads-up-worker.workers.dev"
+      ]
     }
   ],
   "supported_languages": ["en"]
