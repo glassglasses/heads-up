@@ -95,6 +95,7 @@ describe('createOrderFlow', () => {
       },
       quoteUsd: () => amount,
       venue: () => venue,
+      amounts: [25, 50, 100],
       timers,
       onView: (view) => views.push(view),
     });
@@ -135,7 +136,7 @@ describe('createOrderFlow', () => {
     flow.tap(card);
     await settle();
     expect([views[0], placed[0]?.quoteUsd]).toEqual([
-      { kind: 'confirm', card, quoteUsd: 50, venue: 'binance' },
+      { kind: 'confirm', card, quoteUsd: 50, venue: 'binance', adjustable: true },
       50,
     ]);
   });
@@ -325,5 +326,67 @@ describe('createOrderFlow', () => {
     resolve({ status: 'filled', fill });
     await settle();
     expect(kinds()).toEqual(['confirm', 'submitting']);
+  });
+
+  describe('amount by swipe', () => {
+    it('steps the confirm amount within the list and sends the one shown', async () => {
+      flow.tap(card);
+      flow.stepAmount(1);
+      flow.stepAmount(1);
+      flow.stepAmount(1);
+      flow.stepAmount(-1);
+      flow.tap(card);
+      await settle();
+      expect(placed.map((r) => r.quoteUsd)).toEqual([50]);
+    });
+
+    it('restarts the auto-cancel when the amount changes', () => {
+      flow.tap(card);
+      timers.advance(CONFIRM_TIMEOUT_MS - 1);
+      flow.stepAmount(1);
+      timers.advance(CONFIRM_TIMEOUT_MS - 1);
+      expect(views.at(-1)).toMatchObject({ kind: 'confirm', quoteUsd: 100 });
+    });
+
+    it('lets a swipe cancel when the amount is not one it can step from', () => {
+      const odd = createOrderFlow({
+        api: {
+          placeOrder: () => Promise.resolve({ status: 'pending' }),
+          pollOrder: () => Promise.resolve({ status: 'pending' }),
+        },
+        quoteUsd: () => 40,
+        venue: () => 'binance',
+        amounts: [25, 50, 100],
+        timers,
+        onView: () => {},
+      });
+      odd.tap(card);
+      expect(odd.stepAmount(1)).toBe(false);
+    });
+
+    it('does not change the amount once the order is being placed', async () => {
+      placeResult = () => new Promise(() => {});
+      flow.tap(card);
+      flow.tap(card);
+      expect([flow.stepAmount(1), placed.map((r) => r.quoteUsd)]).toEqual([false, [50]]);
+    });
+
+    it('locks the amount of a retry that reuses an order id', async () => {
+      placeResult = () => Promise.resolve({ status: 'pending' });
+      pollResult = () => Promise.reject(new Error('offline'));
+      flow.tap(card);
+      flow.tap(card);
+      await settle();
+      for (let i = 0; i < MAX_POLLS; i++) {
+        timers.advance(POLL_INTERVAL_MS);
+        await settle();
+      }
+      timers.advance(RESULT_VISIBLE_MS);
+      flow.tap(card);
+      expect([flow.stepAmount(1), views.at(-1)]).toEqual([
+        false,
+        expect.objectContaining({ kind: 'confirm', quoteUsd: 50, adjustable: false }),
+      ]);
+    });
   });
 });

@@ -3,7 +3,14 @@ import type { Card, CardTimers } from '../cards/controller.ts';
 import type { Venue } from '../config.ts';
 
 export type OrderView =
-  | { kind: 'confirm'; card: Card; quoteUsd: number; venue: Venue }
+  | {
+      kind: 'confirm';
+      card: Card;
+      quoteUsd: number;
+      venue: Venue;
+      /** False for a retry that reuses an order id: its amount cannot change. */
+      adjustable: boolean;
+    }
   | { kind: 'submitting'; card: Card }
   | { kind: 'checking'; card: Card }
   | { kind: 'filled'; card: Card; fill: OrderFill; earlier: boolean; venue: Venue }
@@ -16,6 +23,8 @@ export interface OrderFlowOptions {
   quoteUsd(): number;
   /** Read with the amount when the confirm screen opens. */
   venue(): Venue;
+  /** Amounts a swipe steps through on the confirm screen, ascending. */
+  amounts: readonly number[];
   timers: CardTimers;
   onView(view: OrderView | null): void;
 }
@@ -23,6 +32,8 @@ export interface OrderFlowOptions {
 export interface OrderFlow {
   active(): boolean;
   tap(card: Card): void;
+  /** Moves the confirm amount one step up or down; false when there is nothing to change. */
+  stepAmount(direction: 1 | -1): boolean;
   cancel(): void;
   dispose(): void;
 }
@@ -152,12 +163,26 @@ export function createOrderFlow(options: OrderFlowOptions): OrderFlow {
           card,
           quoteUsd: kept?.quoteUsd ?? options.quoteUsd(),
           venue: kept?.venue ?? options.venue(),
+          adjustable: kept === undefined,
         });
         timer = options.timers.setTimeout(close, CONFIRM_TIMEOUT_MS);
         return;
       }
       if (view.kind === 'confirm') submit(view.card, view.quoteUsd, view.venue);
       else if (CLOSABLE.has(view.kind)) close();
+    },
+    stepAmount(direction) {
+      if (view?.kind !== 'confirm' || !view.adjustable) return false;
+      const amounts = options.amounts;
+      const index = amounts.indexOf(view.quoteUsd);
+      const next = amounts[Math.min(Math.max(index + direction, 0), amounts.length - 1)];
+      // An amount outside the list cannot be stepped from, so the swipe cancels instead.
+      if (index === -1 || next === undefined) return false;
+      if (next === view.quoteUsd) return true;
+      clearTimer();
+      show({ ...view, quoteUsd: next });
+      timer = options.timers.setTimeout(close, CONFIRM_TIMEOUT_MS);
+      return true;
     },
     cancel() {
       if (view && (view.kind === 'confirm' || CLOSABLE.has(view.kind))) close();

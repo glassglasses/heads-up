@@ -15,12 +15,31 @@ const card: Card = {
   shownAt: 0,
 };
 
+describe('formatOrder confirm hints', () => {
+  it('fits the bar and offers the swipe only when the amount can change', () => {
+    const hints = [true, false].map(
+      (adjustable) =>
+        formatScreen({ kind: 'confirm', card, quoteUsd: 50, venue: 'binance', adjustable }).hint,
+    );
+    expect([hints, hints.every((h) => h.length <= LINE_CHARS)]).toEqual([
+      ['tap: confirm   swipe: amount   hold: cancel', 'tap: confirm   swipe: cancel'],
+      true,
+    ]);
+  });
+});
+
 describe('formatOrder', () => {
   it('always says testnet on the confirm screen', () => {
-    const screen = formatScreen({ kind: 'confirm', card, quoteUsd: 50, venue: 'binance' });
+    const screen = formatScreen({
+      kind: 'confirm',
+      card,
+      quoteUsd: 50,
+      venue: 'binance',
+      adjustable: true,
+    });
     expect([screen.body.split('\n').slice(0, 2), screen.hint]).toEqual([
       ['Buy $50 SOL', 'on Binance testnet?'],
-      'tap: confirm   swipe: cancel',
+      'tap: confirm   swipe: amount   hold: cancel',
     ]);
   });
 
@@ -88,7 +107,13 @@ describe('formatOrder', () => {
     };
     const screens = [
       formatScreen({ kind: 'filled', card, fill, earlier: true, venue: 'hyperliquid' }),
-      formatScreen({ kind: 'confirm', card, quoteUsd: 100, venue: 'hyperliquid' }),
+      formatScreen({
+        kind: 'confirm',
+        card,
+        quoteUsd: 100,
+        venue: 'hyperliquid',
+        adjustable: true,
+      }),
       formatScreen({ kind: 'unknown', card }),
       formatScreen({ kind: 'submitting', card }),
     ];
@@ -98,7 +123,13 @@ describe('formatOrder', () => {
   });
 
   it('names Hyperliquid as a testnet perp long on the confirm screen', () => {
-    const screen = formatScreen({ kind: 'confirm', card, quoteUsd: 50, venue: 'hyperliquid' });
+    const screen = formatScreen({
+      kind: 'confirm',
+      card,
+      quoteUsd: 50,
+      venue: 'hyperliquid',
+      adjustable: false,
+    });
     expect(screen.body.split('\n').slice(0, 2)).toEqual([
       'Long $50 SOL perp',
       'on Hyperliquid testnet?',

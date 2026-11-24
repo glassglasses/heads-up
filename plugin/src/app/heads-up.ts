@@ -19,7 +19,7 @@ import {
 import { createHistoryCursor } from '../cards/history-cursor.ts';
 import type { Candle } from '../chart/candles.ts';
 import type { ChartSink } from '../chart/glasses-chart.ts';
-import { DEFAULT_VENUE, type Venue } from '../config.ts';
+import { DEFAULT_VENUE, ORDER_AMOUNTS, type Venue } from '../config.ts';
 import type { Gesture } from '../input.ts';
 import type { LatencyTracker } from '../latency.ts';
 import { createOrderFlow, type OrderView } from '../order/flow.ts';
@@ -268,6 +268,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
     api: deps.api,
     quoteUsd: () => orderUsd,
     venue: () => venue,
+    amounts: ORDER_AMOUNTS,
     timers,
     onView: (view) => {
       if (stopped) return;
@@ -445,7 +446,10 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
         return;
       }
       if (orders.active()) {
-        orders.cancel();
+        // The release that ends a long press is not a gesture of its own.
+        if (gesture === 'long-press-release') return;
+        const step = gesture === 'swipe-up' ? 1 : gesture === 'swipe-down' ? -1 : 0;
+        if (step === 0 || !orders.stepAmount(step)) orders.cancel();
         return;
       }
       const total = cards.history().length;
