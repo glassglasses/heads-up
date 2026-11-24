@@ -69,7 +69,6 @@ const STYLES = `
     color: var(--muted); margin: 0 0 8px; }
   .box { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
   .transcript { min-height: 88px; white-space: pre-wrap; word-break: break-word; }
-  .transcript:empty::before, .transcript .empty { color: var(--muted); }
   .interim { color: var(--muted); }
   form { display: flex; gap: 8px; }
   form[hidden] { display: none; }
