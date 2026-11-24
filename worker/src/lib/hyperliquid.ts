@@ -115,3 +115,23 @@ export function createHyperliquidClient(fetcher: typeof fetch): HyperliquidClien
     exchange: (body) => post('/exchange', body),
   };
 }
+
+// Upstream text can carry addresses, so only these fixed messages reach the glasses.
+const EXCHANGE_ERRORS: readonly [RegExp, string][] = [
+  [/does not exist/i, 'agent wallet not approved for this account'],
+  [/insufficient margin/i, 'not enough testnet margin'],
+  [/minimum value/i, 'order below the $10 minimum'],
+  [/could not immediately match|no liquidity/i, 'no liquidity at the limit price'],
+  [/tick|divisible|invalid price/i, 'price rejected by the exchange'],
+  [/rate limit|too many/i, 'Hyperliquid rate limit, try again later'],
+];
+
+export function exchangeMessage(text: unknown): string {
+  const line = typeof text === 'string' ? text : '';
+  const known = EXCHANGE_ERRORS.find(([pattern]) => pattern.test(line));
+  return known ? known[1] : 'order rejected by Hyperliquid';
+}
+
+export function agentAddressOf(agentKey: Hex): Hex {
+  return privateKeyToAccount(agentKey).address.toLowerCase() as Hex;
+}

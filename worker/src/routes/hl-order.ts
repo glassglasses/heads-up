@@ -2,8 +2,10 @@ import { lexicon, type LexiconAsset } from '@heads-up/detector';
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import {
+  agentAddressOf,
   cloidOf,
   createHyperliquidClient,
+  exchangeMessage,
   formatPerpPrice,
   formatSize,
   orderAction,
@@ -23,19 +25,23 @@ import {
 export const HL_MIN_ORDER_USD = 10;
 export const HL_MAX_ORDER_USD = 100;
 export const HL_MAX_ORDERS_PER_MINUTE = 10;
+/** Total open position notional the testnet account may reach through this app. */
+export const HL_EXPOSURE_CAP_USD = 500;
 /** An IOC buy priced this far above the mid behaves as a market order with bounded slippage. */
 export const HL_SLIPPAGE = 0.05;
 /** Sent as `expiresAfter`: past it the exchange drops the action, so a missing order is final. */
 export const HL_ORDER_TTL_MS = 30_000;
 export const HL_SETTLE_MARGIN_MS = 5_000;
+/** Below the plugin's 8 s request timeout: past it the reply is "pending" and the plugin polls. */
+export const HL_REPLY_DEADLINE_MS = 6_000;
 const META_TTL_MS = 10 * 60_000;
 const MINUTE_MS = 60_000;
 const MAX_ATTEMPT = 9;
-const MAX_REASON_CHARS = 120;
 const CARD_ID = /^[A-Za-z0-9_]{1,32}$/;
 const CLIENT_ORDER_ID = /^[A-Za-z0-9_]{1,32}-[1-9]$/;
 const AGENT_KEY = /^0x[0-9a-fA-F]{64}$/;
 const ACCOUNT = /^0x[0-9a-fA-F]{40}$/;
+const STATUS_NAME = /^[A-Za-z]{1,40}$/;
 const SIZE_TOLERANCE = 1e-9;
 
 const byPair = new Map<string, LexiconAsset>(lexicon.map((asset) => [asset.pair, asset]));
@@ -55,9 +61,11 @@ interface Credentials {
 type Outcome = OrderRecord | { state: 'unknown' };
 
 interface Reply {
-  status: 200 | 202 | 409 | 429;
+  status: 200 | 202 | 409 | 429 | 502 | 503;
   body: Record<string, unknown>;
 }
+
+const PENDING: Reply = { status: 202, body: { status: 'pending' } };
 
 interface MetaResponse {
   universe?: { name?: unknown; szDecimals?: unknown; isDelisted?: unknown }[];
@@ -85,6 +93,15 @@ interface OrderStatusEntry {
   error?: unknown;
 }
 
+interface UserRoleResponse {
+  role?: unknown;
+  data?: { user?: unknown };
+}
+
+interface ClearinghouseState {
+  marginSummary?: { totalNtlPos?: unknown };
+}
+
 function parseRequest(body: unknown): HlOrderRequest | null {
   if (typeof body !== 'object' || body === null) return null;
   const { cardId, attempt, pair, quoteUsd } = body as Record<string, unknown>;
@@ -107,11 +124,6 @@ function credentialsOf(env: AppEnv['Bindings']): Credentials | null {
   return { agentKey: key as Hex, account: account.toLowerCase() as Hex };
 }
 
-function reason(text: unknown): string {
-  const line = typeof text === 'string' ? text.replace(/\s+/g, ' ').trim() : '';
-  return (line || 'order rejected').slice(0, MAX_REASON_CHARS);
-}
-
 function reply(outcome: Outcome): Reply {
   if (outcome.state === 'filled') {
     return { status: 200, body: { status: 'filled', ...outcome.fill } };
@@ -119,13 +131,21 @@ function reply(outcome: Outcome): Reply {
   if (outcome.state === 'failed') {
     return { status: 409, body: { status: 'failed', reason: outcome.reason } };
   }
-  return { status: 202, body: { status: 'pending' } };
+  return PENDING;
 }
 
 function fillOf(pair: string, qty: number, avgPrice: number, partial: boolean): Outcome {
   if (!(qty > 0) || !(avgPrice > 0)) return { state: 'unknown' };
   const fill: Fill = { pair, qty, avgPrice, quoteSpent: qty * avgPrice, partial };
   return { state: 'filled', fill };
+}
+
+function withDeadline(work: Promise<Reply>): Promise<Reply> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<Reply>((resolve) => {
+    timer = setTimeout(() => resolve(PENDING), HL_REPLY_DEADLINE_MS);
+  });
+  return Promise.race([work, deadline]).finally(() => clearTimeout(timer));
 }
 
 export interface HlOrderRouteOptions {
@@ -139,6 +159,8 @@ export function hlOrderRoutes(options: HlOrderRouteOptions) {
   const client: HyperliquidClient = createHyperliquidClient(options.fetch);
   const inFlight = new Map<string, Promise<Reply>>();
   let meta: { at: number; assets: Map<string, PerpAsset> } | null = null;
+  let verifiedAgent: string | null = null;
+  let lastNonce = 0;
   let windowStart = 0;
   let ordersInWindow = 0;
   const route = new Hono<AppEnv>();
@@ -151,6 +173,24 @@ export function hlOrderRoutes(options: HlOrderRouteOptions) {
     }
     if (ordersInWindow >= HL_MAX_ORDERS_PER_MINUTE) return false;
     ordersInWindow++;
+    return true;
+  };
+
+  // Two orders signed in the same millisecond would otherwise share a nonce.
+  const nextNonce = () => {
+    lastNonce = Math.max(options.now(), lastNonce + 1);
+    return lastNonce;
+  };
+
+  /** Fails closed when the key is not an API wallet of HL_ACCOUNT, before anything is signed. */
+  const agentMatches = async (credentials: Credentials) => {
+    const agent = agentAddressOf(credentials.agentKey);
+    const key = `${agent}:${credentials.account}`;
+    if (verifiedAgent === key) return true;
+    const role = await client.info<UserRoleResponse>({ type: 'userRole', user: agent });
+    const master = typeof role.data?.user === 'string' ? role.data.user.toLowerCase() : '';
+    if (role.role !== 'agent' || master !== credentials.account) return false;
+    verifiedAgent = key;
     return true;
   };
 
@@ -197,7 +237,8 @@ export function hlOrderRoutes(options: HlOrderRouteOptions) {
     if (status === 'filled' || executed > SIZE_TOLERANCE) {
       return filledFromFills(credentials.account, pair, oid, status !== 'filled');
     }
-    return { state: 'failed', reason: `order ${status}` } as const;
+    const name = STATUS_NAME.test(status) ? status : 'rejected';
+    return { state: 'failed', reason: `order ${name}` } as const;
   };
 
   const settle = async (credentials: Credentials, id: string, pair: string): Promise<Outcome> => {
@@ -212,26 +253,51 @@ export function hlOrderRoutes(options: HlOrderRouteOptions) {
     return remember(id, { state: 'failed', reason: 'order never reached Hyperliquid' });
   };
 
+  const exposureUsd = async (account: Hex) => {
+    const state = await client.info<ClearinghouseState>({
+      type: 'clearinghouseState',
+      user: account,
+    });
+    return Number(state.marginSummary?.totalNtlPos);
+  };
+
   const submit = async (
     credentials: Credentials,
     id: string,
     request: HlOrderRequest,
-  ): Promise<Outcome> => {
+  ): Promise<Reply> => {
     const asset = byPair.get(request.pair);
     const coin = asset?.kind === 'crypto' ? asset.symbol : null;
     const perp = coin === null ? undefined : (await perpAssets()).get(coin);
     if (coin === null || !perp) {
-      return remember(id, {
-        state: 'failed',
-        reason: `${asset?.symbol ?? request.pair} is not listed on Hyperliquid testnet`,
-      });
+      const name = asset?.symbol ?? request.pair;
+      return reply(
+        await remember(id, {
+          state: 'failed',
+          reason: `${name} is not listed on Hyperliquid testnet`,
+        }),
+      );
     }
     const mids = await client.info<Record<string, unknown>>({ type: 'allMids' });
     const mid = Number(mids[coin]);
-    const size = formatSize(request.quoteUsd / mid, perp.szDecimals);
     const price = formatPerpPrice(mid * (1 + HL_SLIPPAGE), perp.szDecimals);
-    if (size === null || price === null) {
-      return remember(id, { state: 'failed', reason: `no usable ${coin} price` });
+    const size = formatSize(request.quoteUsd / mid, perp.szDecimals);
+    // Rounding to the allowed decimals can push a sub-cent limit far above the mid.
+    if (
+      !(mid > 0) ||
+      price === null ||
+      size === null ||
+      Number(price) > mid * (1 + 2 * HL_SLIPPAGE)
+    ) {
+      return reply(await remember(id, { state: 'failed', reason: `no usable ${coin} price` }));
+    }
+    const exposure = await exposureUsd(credentials.account);
+    if (!Number.isFinite(exposure) || exposure + request.quoteUsd > HL_EXPOSURE_CAP_USD) {
+      const outcome = await remember(id, {
+        state: 'failed',
+        reason: `exposure cap of $${HL_EXPOSURE_CAP_USD} reached on Hyperliquid testnet`,
+      });
+      return { status: 409, body: { ...reply(outcome).body, error: 'hl_exposure_cap' } };
     }
     const action = orderAction({
       a: perp.index,
@@ -242,7 +308,7 @@ export function hlOrderRoutes(options: HlOrderRouteOptions) {
       t: { limit: { tif: 'Ioc' } },
       c: await cloidOf(id),
     });
-    const nonce = options.now();
+    const nonce = nextNonce();
     const expiresAfter = nonce + HL_ORDER_TTL_MS;
     await store.put(id, { state: 'pending', sentAt: nonce, pair: request.pair });
     const signature = await signTestnetAction(credentials.agentKey, action, nonce, expiresAfter);
@@ -252,17 +318,23 @@ export function hlOrderRoutes(options: HlOrderRouteOptions) {
       signature,
       expiresAfter,
     });
-    if (placed.status !== 'ok')
-      return remember(id, { state: 'failed', reason: reason(placed.response) });
+    if (placed.status !== 'ok') {
+      return reply(
+        await remember(id, { state: 'failed', reason: exchangeMessage(placed.response) }),
+      );
+    }
     const data = (placed.response as { data?: { statuses?: OrderStatusEntry[] } } | undefined)
       ?.data;
     const entry = data?.statuses?.[0];
-    if (entry?.error !== undefined)
-      return remember(id, { state: 'failed', reason: reason(entry.error) });
-    if (!entry?.filled) return { state: 'unknown' };
+    if (entry?.error !== undefined) {
+      return reply(await remember(id, { state: 'failed', reason: exchangeMessage(entry.error) }));
+    }
+    if (!entry?.filled) return PENDING;
     const qty = Number(entry.filled.totalSz);
     const partial = qty < Number(size) - SIZE_TOLERANCE;
-    return remember(id, fillOf(request.pair, qty, Number(entry.filled.avgPx), partial));
+    return reply(
+      await remember(id, fillOf(request.pair, qty, Number(entry.filled.avgPx), partial)),
+    );
   };
 
   const place = async (
@@ -274,10 +346,13 @@ export function hlOrderRoutes(options: HlOrderRouteOptions) {
     if (record) {
       return reply(await settle(credentials, id, request.pair).catch((): Outcome => record));
     }
+    if (!(await agentMatches(credentials))) {
+      return { status: 503, body: { error: 'hl_misconfigured' } };
+    }
     const existing = await lookup(credentials, id, request.pair);
     if (existing !== 'not_found') return reply(await remember(id, existing));
     if (!takeOrderSlot()) return { status: 429, body: { error: 'order_rate_limited' } };
-    return reply(await submit(credentials, id, request));
+    return submit(credentials, id, request);
   };
 
   route.post('/hl/order', async (c) => {
@@ -292,12 +367,18 @@ export function hlOrderRoutes(options: HlOrderRouteOptions) {
       pending = place(credentials, id, request)
         .catch((err: unknown): Reply => {
           console.error('hyperliquid order error', err instanceof Error ? err.name : 'unknown');
-          return { status: 202, body: { status: 'pending' } };
+          return PENDING;
         })
         .finally(() => inFlight.delete(id));
       inFlight.set(id, pending);
+      try {
+        // Keeps the order running after a deadline reply; absent outside the Workers runtime.
+        c.executionCtx.waitUntil(pending);
+      } catch {
+        // No execution context in tests.
+      }
     }
-    const result = await pending;
+    const result = await withDeadline(pending);
     return c.json(result.body, result.status);
   });
 

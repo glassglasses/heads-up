@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { OrderRequest, OrderResult } from '../api.ts';
+import { OrderRefusedError, type OrderRequest, type OrderResult } from '../api.ts';
 import type { Card, CardTimers } from '../cards/controller.ts';
 import type { Venue } from '../config.ts';
 import {
@@ -255,9 +255,20 @@ describe('createOrderFlow', () => {
   });
 
   it('reports a refused request as failed', async () => {
-    placeResult = () => Promise.reject(new Error('/order answered 429'));
+    placeResult = () => Promise.reject(new OrderRefusedError('too many orders, wait a minute'));
     await confirmAndSubmit();
-    expect(views.at(-1)).toMatchObject({ kind: 'failed', reason: '/order answered 429' });
+    expect(views.at(-1)).toMatchObject({
+      kind: 'failed',
+      reason: 'too many orders, wait a minute',
+    });
+  });
+
+  it('checks an order whose request was cut off instead of sending a second one', async () => {
+    placeResult = () => Promise.reject(new DOMException('timed out', 'TimeoutError'));
+    await confirmAndSubmit();
+    timers.advance(POLL_INTERVAL_MS);
+    await settle();
+    expect([kinds().at(-1), polled, placed.length]).toEqual(['checking', ['c0ffee-1'], 1]);
   });
 
   it('closes a result screen on tap so the next tap can retry', async () => {

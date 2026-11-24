@@ -62,7 +62,12 @@ const REFUSAL_MESSAGES: Record<string, string> = {
   order_rate_limited: 'too many orders, wait a minute',
   rate_limited: 'too many requests, wait a minute',
   orders_not_configured: 'orders not set up on the backend',
+  hl_not_configured: 'Hyperliquid testnet not set up on the backend',
+  hl_misconfigured: 'Hyperliquid agent wallet does not match the account',
 };
+
+/** The backend refused the order for sure; no order was placed. */
+export class OrderRefusedError extends Error {}
 
 export class ApiError extends Error {
   constructor(
@@ -215,7 +220,7 @@ export function createApi(options: ApiOptions): Api {
         return toOrderResult(body);
       } catch (err) {
         const refusal = refusalMessage(err);
-        if (refusal) throw new Error(refusal, { cause: err });
+        if (refusal) throw new OrderRefusedError(refusal, { cause: err });
         return { status: 'pending' };
       }
     },

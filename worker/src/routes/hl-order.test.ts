@@ -1,15 +1,18 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app';
 import type { Env } from '../env';
-import { HL_TESTNET_URL, cloidOf } from '../lib/hyperliquid';
-import { HL_MAX_ORDERS_PER_MINUTE, HL_ORDER_TTL_MS, HL_SETTLE_MARGIN_MS } from './hl-order';
+import { HL_TESTNET_URL, agentAddressOf, cloidOf, type Hex } from '../lib/hyperliquid';
+import {
+  HL_EXPOSURE_CAP_USD,
+  HL_MAX_ORDERS_PER_MINUTE,
+  HL_ORDER_TTL_MS,
+  HL_REPLY_DEADLINE_MS,
+  HL_SETTLE_MARGIN_MS,
+} from './hl-order';
 
 const ACCOUNT = '0xAbC0000000000000000000000000000000000001';
-const env: Env = {
-  APP_KEY: 'secret',
-  HL_AGENT_KEY: '0x0123456789012345678901234567890123456789012345678901234567890123',
-  HL_ACCOUNT: ACCOUNT,
-};
+const AGENT_KEY: Hex = '0x0123456789012345678901234567890123456789012345678901234567890123';
+const env: Env = { APP_KEY: 'secret', HL_AGENT_KEY: AGENT_KEY, HL_ACCOUNT: ACCOUNT };
 const headers = { 'x-app-key': 'secret', 'content-type': 'application/json' };
 
 type Json = Record<string, unknown>;
@@ -19,6 +22,12 @@ class FakeHyperliquid {
   infos: Json[] = [];
   orderStatus: Json = { status: 'unknownOid' };
   fills: Json[] = [];
+  mids: Json = { BTC: '95000', SOL: '187.4', SHIB: '0.000048' };
+  role: Json = {
+    role: 'agent',
+    data: { user: ACCOUNT },
+  };
+  totalNtlPos = '0.0';
   exchange: () => Response | Promise<Response> = () =>
     Response.json({
       status: 'ok',
@@ -30,6 +39,8 @@ class FakeHyperliquid {
 
   fetch: typeof fetch = async (input, init) => {
     const url = String(input);
+    // Anything but the testnet host would be a mainnet leak.
+    if (!url.startsWith(`${HL_TESTNET_URL}/`)) throw new Error(`unexpected host: ${url}`);
     const body = JSON.parse(String(init?.body)) as Json;
     if (url === `${HL_TESTNET_URL}/exchange`) {
       this.exchanges.push(body);
@@ -41,21 +52,31 @@ class FakeHyperliquid {
         return Response.json({
           universe: [
             { name: 'BTC', szDecimals: 5 },
-            { name: 'ETH', szDecimals: 4 },
+            { name: 'SHIB', szDecimals: 2 },
             { name: 'SOL', szDecimals: 2 },
           ],
         });
       case 'allMids':
-        return Response.json({ BTC: '95000', ETH: '3000', SOL: '187.4' });
+        return Response.json(this.mids);
       case 'orderStatus':
         return Response.json(this.orderStatus);
       case 'userFills':
         return Response.json(this.fills);
+      case 'userRole':
+        return Response.json(this.role);
+      case 'clearinghouseState':
+        return Response.json({ marginSummary: { totalNtlPos: this.totalNtlPos } });
       default:
         return new Response('', { status: 400 });
     }
   };
 }
+
+describe('Hyperliquid client', () => {
+  it('only ever talks to the testnet', () => {
+    expect(HL_TESTNET_URL).toBe('https://api.hyperliquid-testnet.xyz');
+  });
+});
 
 describe('POST /hl/order', () => {
   let hl: FakeHyperliquid;
@@ -64,9 +85,14 @@ describe('POST /hl/order', () => {
 
   beforeEach(() => {
     hl = new FakeHyperliquid();
+    hl.role = { role: 'agent', data: { user: ACCOUNT } };
     clock = 1_800_000_000_000;
     app = createApp({ fetch: hl.fetch, now: () => clock });
     vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   const order = (body: Json, withEnv: Env = env) =>
@@ -144,6 +170,12 @@ describe('POST /hl/order', () => {
     ]);
   });
 
+  it('never reuses a nonce for two orders in the same millisecond', async () => {
+    await order({ cardId: 'a' });
+    await order({ cardId: 'b' });
+    expect(hl.exchanges.map((e) => e.nonce)).toEqual([clock, clock + 1]);
+  });
+
   it('refuses an asset that Hyperliquid does not list, without sending an order', async () => {
     const res = await order({ pair: 'NVDABUSDT' });
     expect([res.status, await res.json(), hl.exchanges.length]).toEqual([
@@ -151,6 +183,58 @@ describe('POST /hl/order', () => {
       { status: 'failed', reason: 'NVDA is not listed on Hyperliquid testnet' },
       0,
     ]);
+  });
+
+  it('refuses a sub-cent coin whose limit price cannot be rounded close to the mid', async () => {
+    const res = await order({ pair: 'SHIBUSDT' });
+    expect([res.status, await res.json(), hl.exchanges.length]).toEqual([
+      409,
+      { status: 'failed', reason: 'no usable SHIB price' },
+      0,
+    ]);
+  });
+
+  it.each([['abc'], ['0'], [undefined]])('refuses a mid of %j', async (mid) => {
+    hl.mids = { SOL: mid };
+    const res = await order({});
+    expect([res.status, hl.exchanges.length]).toEqual([409, 0]);
+  });
+
+  it('refuses an order that would take the account above the exposure cap', async () => {
+    hl.totalNtlPos = String(HL_EXPOSURE_CAP_USD - 40);
+    const res = await order({ quoteUsd: 50 });
+    expect([res.status, await res.json(), hl.exchanges.length]).toEqual([
+      409,
+      {
+        status: 'failed',
+        reason: `exposure cap of $${HL_EXPOSURE_CAP_USD} reached on Hyperliquid testnet`,
+        error: 'hl_exposure_cap',
+      },
+      0,
+    ]);
+  });
+
+  it('fails closed when the exposure cannot be read', async () => {
+    hl.totalNtlPos = 'n/a';
+    const res = await order({});
+    expect([res.status, hl.exchanges.length]).toEqual([409, 0]);
+  });
+
+  it('refuses to sign when the key is not an agent of the configured account', async () => {
+    hl.role = { role: 'agent', data: { user: '0x0000000000000000000000000000000000000002' } };
+    const res = await order({});
+    expect([res.status, await res.json(), hl.exchanges.length]).toEqual([
+      503,
+      { error: 'hl_misconfigured' },
+      0,
+    ]);
+  });
+
+  it('checks the role of the agent address derived from the key, once', async () => {
+    await order({ cardId: 'a' });
+    await order({ cardId: 'b' });
+    const roles = hl.infos.filter((b) => b.type === 'userRole');
+    expect(roles).toEqual([{ type: 'userRole', user: agentAddressOf(AGENT_KEY) }]);
   });
 
   it('sends one order for a repeated request', async () => {
@@ -173,20 +257,27 @@ describe('POST /hl/order', () => {
     expect([body.status, body.qty, hl.exchanges.length]).toEqual(['filled', 0.26, 0]);
   });
 
-  it('passes on a rejection from the exchange', async () => {
+  it('maps an exchange rejection to a fixed message, never the upstream text', async () => {
     hl.exchange = () =>
       Response.json({
         status: 'ok',
         response: {
           type: 'order',
-          data: { statuses: [{ error: 'Insufficient margin to place order.' }] },
+          data: { statuses: [{ error: 'Insufficient margin to place order. asset=5 0xabc' }] },
         },
       });
     const res = await order({});
     expect([res.status, await res.json()]).toEqual([
       409,
-      { status: 'failed', reason: 'Insufficient margin to place order.' },
+      { status: 'failed', reason: 'not enough testnet margin' },
     ]);
+  });
+
+  it('hides an unknown upstream error behind a generic message', async () => {
+    hl.exchange = () =>
+      Response.json({ status: 'err', response: 'User 0x1234 something unexpected' });
+    const body = (await (await order({})).json()) as Json;
+    expect(body.reason).toBe('order rejected by Hyperliquid');
   });
 
   it('stays pending after a lost response, then fails once the action has expired', async () => {
@@ -201,6 +292,15 @@ describe('POST /hl/order', () => {
       409,
       { status: 'failed', reason: 'order never reached Hyperliquid' },
     ]);
+  });
+
+  it('answers pending before the plugin times out when Hyperliquid is slow', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    hl.exchange = () => new Promise<Response>(() => {});
+    const res = order({});
+    await vi.advanceTimersByTimeAsync(HL_REPLY_DEADLINE_MS);
+    const settled = await res;
+    expect([settled.status, await settled.json()]).toEqual([202, { status: 'pending' }]);
   });
 
   it('limits orders per minute', async () => {

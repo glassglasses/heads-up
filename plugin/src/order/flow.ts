@@ -1,4 +1,4 @@
-import type { Api, OrderFill } from '../api.ts';
+import { OrderRefusedError, type Api, type OrderFill } from '../api.ts';
 import type { Card, CardTimers } from '../cards/controller.ts';
 import type { Venue } from '../config.ts';
 
@@ -126,7 +126,13 @@ export function createOrderFlow(options: OrderFlowOptions): OrderFlow {
       })
       .catch((err: unknown) => {
         if (mySession !== session) return;
-        finish(card, { kind: 'failed', card, reason: message(err) });
+        if (err instanceof OrderRefusedError) {
+          finish(card, { kind: 'failed', card, reason: message(err) });
+          return;
+        }
+        // The order may have been sent: keep its id and ask for its status instead of failing.
+        show({ kind: 'checking', card });
+        poll(card, venue, clientOrderId, mySession, MAX_POLLS);
       });
   };
 
