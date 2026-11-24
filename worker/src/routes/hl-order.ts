@@ -141,11 +141,13 @@ function fillOf(pair: string, qty: number, avgPrice: number, partial: boolean): 
 }
 
 function withDeadline(work: Promise<Reply>): Promise<Reply> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let timer: ReturnType<typeof setTimeout> | null = null;
   const deadline = new Promise<Reply>((resolve) => {
     timer = setTimeout(() => resolve(PENDING), HL_REPLY_DEADLINE_MS);
   });
-  return Promise.race([work, deadline]).finally(() => clearTimeout(timer));
+  return Promise.race([work, deadline]).finally(() => {
+    if (timer !== null) clearTimeout(timer);
+  });
 }
 
 export interface HlOrderRouteOptions {
