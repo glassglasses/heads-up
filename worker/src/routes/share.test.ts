@@ -93,6 +93,38 @@ describe('POST /share', () => {
     expect((await share({ pair: 'SOLUSDT' })).status).toBe(200);
   });
 
+  it('posts a price alert when Binance confirms the move', async () => {
+    const res = await share({ pair: 'SOLUSDT', alertBase: 180 });
+    expect([res.status, String(sent[0]?.body.text).split('\n')[0]]).toEqual([
+      200,
+      'SOL (Solana) price alert: 187.4 USDT, +4.11% since 180',
+    ]);
+  });
+
+  it('refuses an alert whose move Binance does not confirm', async () => {
+    const small = await share({ pair: 'SOLUSDT', alertBase: 186 });
+    const huge = await share({ pair: 'SOLUSDT', alertBase: 150 });
+    expect([small.status, huge.status, sent.length]).toEqual([400, 400, 0]);
+  });
+
+  it.each(['x', null, 0, -5, 'Infinity'])('rejects the alert start price %j', async (alertBase) => {
+    const res = await share({ pair: 'SOLUSDT', alertBase });
+    expect([res.status, sent.length]).toEqual([400, 0]);
+  });
+
+  it('does not let refused alerts use up the posts of the minute', async () => {
+    for (let i = 0; i < MAX_SHARES_PER_MINUTE + 2; i++) {
+      await share({ pair: 'SOLUSDT', alertBase: 1 });
+    }
+    expect((await share({ pair: 'SOLUSDT' })).status).toBe(200);
+  });
+
+  it('keeps alerts and shares on separate cooldowns', async () => {
+    await share({ pair: 'SOLUSDT' });
+    const alert = await share({ pair: 'SOLUSDT', alertBase: 180 });
+    expect([alert.status, sent.length]).toEqual([200, 2]);
+  });
+
   it('keeps significant digits for very small prices', async () => {
     price = '0.0000045123';
     await share({ pair: 'PEPEUSDT' });

@@ -1,4 +1,6 @@
 import type { Detection, Matcher } from '@heads-up/detector';
+import { formatAlert } from '../alerts/format.ts';
+import type { AlertHit } from '../alerts/watcher.ts';
 import type { Api } from '../api.ts';
 import {
   createCardController,
@@ -41,8 +43,7 @@ export interface HeadsUpDeps {
   onTranscript?(segment: TranscriptSegment): void;
   /** Called with the card history, newest first, whenever a new card appears. */
   onHistory?(cards: readonly Card[]): void;
-  /** Called once a card's quote arrives, for the phone's recent cards. */
-  /** Called with `null` when the quote failed. Errors it throws never reach the glasses card. */
+  /** A card's quote for the phone, `null` when it failed; errors it throws never reach the glasses. */
   onQuote?(cardId: string, quote: QuoteView | null): void;
   onError?(error: Error): void;
   onWarning?(error: Error): void;
@@ -61,8 +62,12 @@ export interface HeadsUp {
   setMode(mode: ListeningMode): void;
   /** Amount for the next confirm screen; an open confirm keeps the amount it shows. */
   setOrderUsd(usd: number): void;
+  /** Shows a price alert for a few seconds or until a gesture or a new card; orders win. */
+  showAlert(hit: AlertHit): void;
   cards: CardController;
 }
+
+export const ALERT_SHOW_MS = 8_000;
 
 const asError = (err: unknown) => (err instanceof Error ? err : new Error(String(err)));
 
@@ -91,13 +96,27 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
   let segmentAt: number | null = null;
   const timers = deps.timers ?? browserTimers;
   let orderView: OrderView | null = null;
+  let alertView: AlertHit | null = null;
+  let alertTimer: unknown = null;
+  const clearAlert = () => {
+    if (alertTimer !== null) timers.clearTimeout(alertTimer);
+    alertTimer = null;
+    alertView = null;
+  };
   let orderUsd = deps.orderUsd;
 
   const render = () => {
     if (stopped) return;
     if (orderView) {
+      // An order screen replaces the alert for good, so it cannot come back and eat a tap later.
+      clearAlert();
       deps.chart?.show(null);
       deps.display.show(formatOrder(orderView));
+      return;
+    }
+    if (alertView) {
+      deps.chart?.show(null);
+      deps.display.show(formatAlert(alertView));
       return;
     }
     const history = cards.history();
@@ -222,6 +241,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
     onChange: (card) => {
       if (stopped) return;
       if (card) {
+        clearAlert();
         deps.latency?.shown(card.id, segmentAt);
         cursor.reset();
         loadQuote(card);
@@ -374,6 +394,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
       if (stopped) return;
       const wasListening = listening;
       deps.chart?.show(null);
+      clearAlert();
       clearWindow();
       stopped = true;
       listening = false;
@@ -386,8 +407,24 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
     sendPcm(chunk) {
       if (listening && !stopped) deps.stt.sendPcm(chunk);
     },
+    showAlert(hit) {
+      if (stopped) return;
+      clearAlert();
+      alertView = hit;
+      alertTimer = timers.setTimeout(() => {
+        alertTimer = null;
+        alertView = null;
+        render();
+      }, ALERT_SHOW_MS);
+      render();
+    },
     handleGesture(gesture) {
       if (stopped) return;
+      if (alertView && !orderView) {
+        clearAlert();
+        render();
+        return;
+      }
       if (gesture === 'tap') {
         onTap();
         return;

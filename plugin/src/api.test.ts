@@ -76,6 +76,14 @@ describe('createApi', () => {
     await expect(bad.api.getOdds('BTCUSDT')).rejects.toThrow('invalid odds');
   });
 
+  it('posts an alert with its start price and explains a refused move', async () => {
+    const ok = apiWith(Response.json({ shared: true }));
+    await ok.api.shareAlert('SOLUSDT', 100);
+    const refused = apiWith(Response.json({ error: 'alert_not_triggered' }, { status: 400 }));
+    expect(ok.fetcher.mock.calls[0]?.[1]?.body).toBe('{"pair":"SOLUSDT","alertBase":100}');
+    await expect(refused.api.shareAlert('SOLUSDT', 100)).rejects.toThrow('no longer confirms');
+  });
+
   it('shares a pair and explains a refusal', async () => {
     const ok = apiWith(Response.json({ shared: true }));
     await ok.api.share('SOLUSDT');

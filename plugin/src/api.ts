@@ -45,6 +45,8 @@ export interface Api {
   getOdds(pair: string): Promise<Odds | null>;
   /** Posts the asset with its Binance price to the Telegram group set up on the backend. */
   share(pair: string): Promise<void>;
+  /** Posts a triggered price alert; the backend checks the move against Binance. */
+  shareAlert(pair: string, basePrice: number): Promise<void>;
 }
 
 const ORDER_STATUSES = new Set([200, 202, 409]);
@@ -73,6 +75,7 @@ const SHARE_ERRORS: Record<string, string> = {
   share_rate_limited: 'too many shares, wait a minute',
   share_cooldown: 'this asset was just shared, wait a few minutes',
   share_upstream: 'Telegram is unavailable, try again later',
+  alert_not_triggered: 'Binance no longer confirms the move, alert not posted',
   rate_limited: 'too many requests, wait a minute',
 };
 
@@ -241,6 +244,16 @@ export function createApi(options: ApiOptions): Api {
         await request('/share', { method: 'POST', body: JSON.stringify({ pair }) });
       } catch (err) {
         throw new Error(SHARE_ERRORS[errorCode(err) ?? ''] ?? 'share failed', { cause: err });
+      }
+    },
+    async shareAlert(pair, basePrice) {
+      try {
+        await request('/share', {
+          method: 'POST',
+          body: JSON.stringify({ pair, alertBase: basePrice }),
+        });
+      } catch (err) {
+        throw new Error(SHARE_ERRORS[errorCode(err) ?? ''] ?? 'alert post failed', { cause: err });
       }
     },
     async pollOrder(clientOrderId, pair) {

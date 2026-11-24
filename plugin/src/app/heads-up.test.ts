@@ -160,6 +160,69 @@ describe('createHeadsUp Polymarket odds', () => {
   });
 });
 
+describe('createHeadsUp price alert', () => {
+  const hit = {
+    pair: 'SOLUSDT',
+    symbol: 'SOL',
+    name: 'Solana',
+    base: 100,
+    price: 103.5,
+    movePercent: 3.5,
+  };
+
+  it('shows a triggered alert until the next gesture, then the card again', async () => {
+    const screens: string[] = [];
+    const stt = createScriptedStt();
+    const app = createHeadsUp({
+      display: { show: (screen) => screens.push(screenText(screen)) },
+      stt,
+      matcher: createMatcher(assets),
+      api: { ...noOrders, getQuote: () => Promise.resolve({ price: 187.4, changePercent: 6.2 }) },
+      orderUsd: 50,
+      setMic: () => Promise.resolve(true),
+      timers: noTimers,
+    });
+    await app.start();
+    stt.say('solana');
+    await settle();
+    app.showAlert(hit);
+    const shown = screens.at(-1);
+    app.handleGesture('tap');
+    expect([shown, screens.at(-1)]).toEqual([
+      'price alert\nSOL  Solana\n+3.50% since the alert\n100.00 -> 103.50 USD\ntap: close',
+      expect.stringContaining('SOL  Solana\n187.40 USD'),
+    ]);
+  });
+  it('closes the alert by itself and when a new card arrives', async () => {
+    const screens: string[] = [];
+    const pending: (() => void)[] = [];
+    const stt = createScriptedStt();
+    const app = createHeadsUp({
+      display: { show: (screen) => screens.push(screenText(screen)) },
+      stt,
+      matcher: createMatcher(assets),
+      api: { ...noOrders, getQuote: () => Promise.resolve({ price: 187.4, changePercent: 6.2 }) },
+      orderUsd: 50,
+      setMic: () => Promise.resolve(true),
+      timers: {
+        setTimeout: (run) => pending.push(run),
+        clearTimeout: () => {},
+      },
+    });
+    await app.start();
+    app.showAlert(hit);
+    pending.at(-1)?.();
+    const afterTimeout = screens.at(-1);
+    app.showAlert(hit);
+    stt.say('bitcoin');
+    await settle();
+    expect([afterTimeout?.startsWith('price alert'), screens.at(-1)]).toEqual([
+      false,
+      expect.stringContaining('BTC  Bitcoin'),
+    ]);
+  });
+});
+
 describe('createHeadsUp', () => {
   let screens: string[];
   let stt: ScriptedStt;

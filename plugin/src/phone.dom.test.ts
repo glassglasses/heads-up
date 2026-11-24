@@ -90,4 +90,21 @@ describe('mountPhoneScreen tiles', () => {
       expect.stringContaining('<img src=x onerror=alert(1)>'),
     ]);
   });
+
+  it('arms and cancels an alert from a tile and mirrors the running alerts', async () => {
+    const calls: string[] = [];
+    phone.onAlert((card, arm) => {
+      calls.push(`${card.pair}:${String(arm)}`);
+      return Promise.resolve();
+    });
+    phone.setHistory([sol]);
+    const alertButton = () => tileOf('SOL')?.querySelectorAll('button')[1] as HTMLButtonElement;
+    alertButton().click();
+    await flush();
+    phone.setAlerts(['SOLUSDT']);
+    const armed = alertButton().getAttribute('aria-pressed');
+    alertButton().click();
+    await flush();
+    expect([calls, armed]).toEqual([['SOLUSDT:true', 'SOLUSDT:false'], 'true']);
+  });
 });
