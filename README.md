@@ -30,9 +30,11 @@ Not verified live yet, because the accounts do not exist: Deepgram streaming, Bi
 3. **Show**: one card at a time on the 576x288 display: symbol, name, price, 24h change, then the explanation line. A small chart of the hourly closes over the last 24 h sits in the top-right corner, with a dashed line at the price 24 h ago. If the testnet account holds the asset, the card also shows the quantity and the PnL at the current price, computed from the account's own trades at average cost. Swipe to browse earlier cards.
 4. **Explain**: the backend fetches recent headlines and asks Claude Haiku 5.5 for a one-line reason that must point to one of them and may only use numbers from it; otherwise the card shows "no clear catalyst". Moves under 1.5% show "flat over 24h" without asking the model. If news or the model is unavailable, the card simply has no explanation line. The price never comes from the model.
 5. **Act**: tap shows "Buy $50 SOL on Binance testnet?", tap again places a MARKET order. The amount ($25, $50 or $100) is a setting on the phone screen; an open confirm screen keeps the amount it shows. If the response is lost, the plugin polls the order instead of sending it again.
-6. **Share**: the phone screen lists the last five cards; "Share to Telegram" posts the asset with its Binance price and 24h change to a group through a bot. The backend accepts only a pair from the lexicon and writes the message itself, so the bundled app key cannot be used to post free text.
+6. **Share**: the phone screen (dark companion page) lists the last five cards as tiles with price, colored 24h change and the same 24 h chart; "Share to Telegram" posts the asset with its Binance price and 24h change to a group through a bot. The backend accepts only a pair from the lexicon and writes the message itself, so the bundled app key cannot be used to post free text.
 
 ![SOL card with its 24 h chart, in the Even Hub simulator](docs/screenshots/m5-sparkline.png)
+
+<img src="docs/screenshots/m6-phone.png" alt="Phone companion page with transcript, recent cards and settings" width="300">
 
 Design, research and every deviation from the design: [`plan.md`](plan.md) (section 12 summarizes what is built).
 
@@ -59,7 +61,7 @@ Design, research and every deviation from the design: [`plan.md`](plan.md) (sect
 | Detector on 60 annotated sentences (30 with assets, 30 everyday sentences built on ambiguous words) | 97.0% precision, 91.4% recall                             |
 | Detector speed                                                                                      | well under 5 ms per transcript fragment                   |
 | End-to-end simulator run (`pnpm --filter @heads-up/plugin e2e`)                                     | 11/11 steps pass with live Binance prices                 |
-| Tests                                                                                               | 441 (detector 63, worker 144, plugin 234), CI on every PR |
+| Tests                                                                                               | 447 (detector 63, worker 144, plugin 240), CI on every PR |
 
 The sentences were written by us, not transcribed from real speech, so precision on live transcripts will be lower. With `?debug=1`, the plugin logs p50 and p90 every 30 s for five stages: audio sent to interim transcript, audio sent to final transcript, transcript to card, card to price, card to explanation. Audio-to-transcript times are matched from Deepgram's `start` and `duration` against the audio actually sent. One simulator run of `pnpm --filter @heads-up/plugin e2e` (scripted input, local Worker, 3 cards) logged card to price p50 1,118 ms and p90 1,119 ms: too few samples to be more than an order of magnitude. The speech-to-text stages need the Deepgram key.
 

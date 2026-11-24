@@ -6,7 +6,13 @@ import {
   type CardController,
   type CardTimers,
 } from '../cards/controller.ts';
-import { formatCard, formatIdle, type Holding, type QuoteState } from '../cards/format.ts';
+import {
+  formatCard,
+  formatIdle,
+  type Holding,
+  type QuoteState,
+  type QuoteView,
+} from '../cards/format.ts';
 import { createHistoryCursor } from '../cards/history-cursor.ts';
 import type { ChartSink } from '../chart/glasses-chart.ts';
 import type { Gesture } from '../input.ts';
@@ -31,6 +37,8 @@ export interface HeadsUpDeps {
   onTranscript?(segment: TranscriptSegment): void;
   /** Called with the card history, newest first, whenever a new card appears. */
   onHistory?(cards: readonly Card[]): void;
+  /** Called once a card's quote arrives, for the phone's recent cards. */
+  onQuote?(cardId: string, quote: QuoteView): void;
   onError?(error: Error): void;
   onWarning?(error: Error): void;
   latency?: LatencyTracker;
@@ -164,6 +172,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
       .getQuote(card.pair)
       .then((quote) => {
         quotes.set(card.id, { status: 'ready', quote });
+        deps.onQuote?.(card.id, quote);
         deps.latency?.reached('cardToPrice', card.id);
         loadWhy(card, quote.changePercent);
         loadPosition(card);
