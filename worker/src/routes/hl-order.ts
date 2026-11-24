@@ -161,6 +161,8 @@ export function hlOrderRoutes(options: HlOrderRouteOptions) {
   let meta: { at: number; assets: Map<string, PerpAsset> } | null = null;
   let verifiedAgent: string | null = null;
   let lastNonce = 0;
+  // Notional of orders between their exposure check and their outcome, in this isolate.
+  let reservedUsd = 0;
   let windowStart = 0;
   let ordersInWindow = 0;
   const route = new Hono<AppEnv>();
@@ -261,44 +263,14 @@ export function hlOrderRoutes(options: HlOrderRouteOptions) {
     return Number(state.marginSummary?.totalNtlPos);
   };
 
-  const submit = async (
+  const send = async (
     credentials: Credentials,
     id: string,
     request: HlOrderRequest,
+    perp: PerpAsset,
+    price: string,
+    size: string,
   ): Promise<Reply> => {
-    const asset = byPair.get(request.pair);
-    const coin = asset?.kind === 'crypto' ? asset.symbol : null;
-    const perp = coin === null ? undefined : (await perpAssets()).get(coin);
-    if (coin === null || !perp) {
-      const name = asset?.symbol ?? request.pair;
-      return reply(
-        await remember(id, {
-          state: 'failed',
-          reason: `${name} is not listed on Hyperliquid testnet`,
-        }),
-      );
-    }
-    const mids = await client.info<Record<string, unknown>>({ type: 'allMids' });
-    const mid = Number(mids[coin]);
-    const price = formatPerpPrice(mid * (1 + HL_SLIPPAGE), perp.szDecimals);
-    const size = formatSize(request.quoteUsd / mid, perp.szDecimals);
-    // Rounding to the allowed decimals can push a sub-cent limit far above the mid.
-    if (
-      !(mid > 0) ||
-      price === null ||
-      size === null ||
-      Number(price) > mid * (1 + 2 * HL_SLIPPAGE)
-    ) {
-      return reply(await remember(id, { state: 'failed', reason: `no usable ${coin} price` }));
-    }
-    const exposure = await exposureUsd(credentials.account);
-    if (!Number.isFinite(exposure) || exposure + request.quoteUsd > HL_EXPOSURE_CAP_USD) {
-      const outcome = await remember(id, {
-        state: 'failed',
-        reason: `exposure cap of $${HL_EXPOSURE_CAP_USD} reached on Hyperliquid testnet`,
-      });
-      return { status: 409, body: { ...reply(outcome).body, error: 'hl_exposure_cap' } };
-    }
     const action = orderAction({
       a: perp.index,
       b: true,
@@ -335,6 +307,54 @@ export function hlOrderRoutes(options: HlOrderRouteOptions) {
     return reply(
       await remember(id, fillOf(request.pair, qty, Number(entry.filled.avgPx), partial)),
     );
+  };
+
+  const submit = async (
+    credentials: Credentials,
+    id: string,
+    request: HlOrderRequest,
+  ): Promise<Reply> => {
+    const asset = byPair.get(request.pair);
+    const coin = asset?.kind === 'crypto' ? asset.symbol : null;
+    const perp = coin === null ? undefined : (await perpAssets()).get(coin);
+    if (coin === null || !perp) {
+      const name = asset?.symbol ?? request.pair;
+      return reply(
+        await remember(id, {
+          state: 'failed',
+          reason: `${name} is not listed on Hyperliquid testnet`,
+        }),
+      );
+    }
+    const mids = await client.info<Record<string, unknown>>({ type: 'allMids' });
+    const mid = Number(mids[coin]);
+    const price = formatPerpPrice(mid * (1 + HL_SLIPPAGE), perp.szDecimals);
+    const size = formatSize(request.quoteUsd / mid, perp.szDecimals);
+    // Rounding to the allowed decimals can push a sub-cent limit far above the mid.
+    if (
+      !(mid > 0) ||
+      price === null ||
+      size === null ||
+      Number(price) > mid * (1 + 2 * HL_SLIPPAGE)
+    ) {
+      return reply(await remember(id, { state: 'failed', reason: `no usable ${coin} price` }));
+    }
+    const exposure = await exposureUsd(credentials.account);
+    // Checked and reserved in one synchronous step after the read, so parallel orders queue up.
+    const projected = exposure + reservedUsd + request.quoteUsd;
+    if (!Number.isFinite(exposure) || projected > HL_EXPOSURE_CAP_USD) {
+      const outcome = await remember(id, {
+        state: 'failed',
+        reason: `exposure cap of $${HL_EXPOSURE_CAP_USD} reached on Hyperliquid testnet`,
+      });
+      return { status: 409, body: { ...reply(outcome).body, error: 'hl_exposure_cap' } };
+    }
+    reservedUsd += request.quoteUsd;
+    try {
+      return await send(credentials, id, request, perp, price, size);
+    } finally {
+      reservedUsd -= request.quoteUsd;
+    }
   };
 
   const place = async (

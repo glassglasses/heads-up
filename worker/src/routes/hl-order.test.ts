@@ -214,6 +214,51 @@ describe('POST /hl/order', () => {
     ]);
   });
 
+  it.each([
+    ['450', 0],
+    ['300', 2],
+  ])('lets parallel orders through the cap one by one with %s held', async (held, passing) => {
+    hl.totalNtlPos = held;
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const filled = hl.exchange;
+    hl.exchange = async () => {
+      await gate;
+      return filled();
+    };
+    let answered = 0;
+    const requests = ['a', 'b', 'c', 'd', 'e'].map((cardId) =>
+      Promise.resolve(order({ cardId, quoteUsd: 100 })).then((res) => {
+        answered++;
+        return res.status;
+      }),
+    );
+    // Hold every passing order at the exchange until all five have been checked.
+    await vi.waitFor(() => expect(answered + hl.exchanges.length).toBe(5));
+    release();
+    const statuses = await Promise.all(requests);
+    expect([statuses.filter((s) => s === 200).length, hl.exchanges.length]).toEqual([
+      passing,
+      passing,
+    ]);
+  });
+
+  it('frees the reservation once an order is done', async () => {
+    hl.totalNtlPos = '400';
+    await order({ cardId: 'a', quoteUsd: 100 });
+    const next = await order({ cardId: 'b', quoteUsd: 100 });
+    expect(next.status).toBe(200);
+  });
+
+  it('frees the reservation when sending throws', async () => {
+    hl.totalNtlPos = '400';
+    hl.exchange = () => Promise.reject(new Error('network'));
+    await order({ cardId: 'a', quoteUsd: 100 });
+    hl.exchange = new FakeHyperliquid().exchange;
+    const next = await order({ cardId: 'b', quoteUsd: 100 });
+    expect(next.status).toBe(200);
+  });
+
   it('fails closed when the exposure cannot be read', async () => {
     hl.totalNtlPos = 'n/a';
     const res = await order({});
@@ -301,6 +346,38 @@ describe('POST /hl/order', () => {
     await vi.advanceTimersByTimeAsync(HL_REPLY_DEADLINE_MS);
     const settled = await res;
     expect([settled.status, await settled.json()]).toEqual([202, { status: 'pending' }]);
+  });
+
+  it('hands the running order to waitUntil when the deadline answers first', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const filled = hl.exchange;
+    hl.exchange = async () => {
+      await gate;
+      return filled();
+    };
+    const waitUntil = vi.fn<(promise: Promise<unknown>) => void>();
+    const ctx = { waitUntil, passThroughOnException: () => {}, props: {} };
+    const res = app.request(
+      '/hl/order',
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ cardId: 'slow', attempt: 1, pair: 'SOLUSDT', quoteUsd: 50 }),
+      },
+      env,
+      ctx,
+    );
+    await vi.advanceTimersByTimeAsync(HL_REPLY_DEADLINE_MS);
+    const answered = await res;
+    release();
+    const continued = (await waitUntil.mock.calls[0]?.[0]) as { body: Json };
+    expect([answered.status, waitUntil.mock.calls.length, continued.body.status]).toEqual([
+      202,
+      1,
+      'filled',
+    ]);
   });
 
   it('limits orders per minute', async () => {
