@@ -56,6 +56,13 @@ describe('detector on annotated transcripts', () => {
     expect(result.recall, result.misses.join('\n')).toBeGreaterThanOrEqual(RECALL_TARGET);
   });
 
+  it('matches the figures published in the README (97.0% precision, 91.4% recall)', () => {
+    expect([result.precision, result.recall].map((r) => (r * 100).toFixed(1))).toEqual([
+      '97.0',
+      '91.4',
+    ]);
+  });
+
   it('only uses trap sentences that contain a lexicon alias', () => {
     const aliases = new Set(
       (lexicon as LexiconAsset[]).flatMap((a) => a.aliases.map((alias) => alias.text)),

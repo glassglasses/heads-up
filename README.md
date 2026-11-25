@@ -67,7 +67,7 @@ Design, research and every deviation from the design: [`plan.md`](plan.md) (sect
 | Detector on 60 annotated sentences (30 with assets, 30 everyday sentences built on ambiguous words) | 97.0% precision, 91.4% recall                             |
 | Detector speed                                                                                      | well under 5 ms per transcript fragment                   |
 | End-to-end simulator run (`pnpm --filter @heads-up/plugin e2e`)                                     | 12/12 steps pass with live Binance prices                 |
-| Tests                                                                                               | 569 (detector 63, worker 207, plugin 299), CI on every PR |
+| Tests                                                                                               | 572 (detector 64, worker 209, plugin 299), CI on every PR |
 
 The sentences were written by us, not transcribed from real speech, so precision on live transcripts will be lower. With `?debug=1`, the plugin logs p50 and p90 every 30 s for five stages: audio sent to interim transcript, audio sent to final transcript, transcript to card, card to price, card to explanation. Audio-to-transcript times are matched from Deepgram's `start` and `duration` against the audio actually sent. One simulator run of `pnpm --filter @heads-up/plugin e2e` (scripted input, local Worker, 3 cards) logged card to price p50 1,118 ms and p90 1,119 ms: too few samples to be more than an order of magnitude. The speech-to-text stages need the Deepgram key.
 
@@ -80,7 +80,7 @@ pnpm install
 pnpm test
 ```
 
-Copy `worker/.dev.vars.example` to `worker/.dev.vars` and set `APP_KEY` plus any provider keys you have. For Telegram, create a bot with @BotFather, add it to the group, and set `TELEGRAM_BOT_TOKEN` and the numeric `TELEGRAM_CHAT_ID`. For Hyperliquid testnet, create an API wallet at `app.hyperliquid-testnet.xyz`, set `HL_AGENT_KEY` to its private key and `HL_ACCOUNT` to the account address, and set 1x isolated leverage for the assets you trade there.
+Copy `worker/.dev.vars.example` to `worker/.dev.vars` and set `APP_KEY` plus any provider keys you have. For Telegram, create a bot with @BotFather, add it to the group, and set `TELEGRAM_BOT_TOKEN` and the numeric `TELEGRAM_CHAT_ID` (e.g. `-1001234567890`, not `@name`). For Hyperliquid testnet, create an API wallet at `app.hyperliquid-testnet.xyz`, set `HL_AGENT_KEY` to its private key and `HL_ACCOUNT` to the account address, and set 1x isolated leverage for the assets you trade there. Testnet only.
 
 Start the local Cloudflare Worker at `http://localhost:8787`.
 
