@@ -37,7 +37,7 @@ Live checks against the deployed Cloudflare Worker on 2026-11-24 covered Binance
 
 A temporary Deepgram token opened a real streaming session with silence as input. Speech recognition from a real microphone still needs a test.
 
-Hyperliquid: request signing matches the official SDK's testnet vectors, and the real testnet recovered our signer address from a signed order (rejecting it only because that throwaway key is not an approved API wallet); a fill still needs an approved API wallet. Real G2 glasses remain untested; everything above ran in the simulator or against the deployed backend.
+Hyperliquid: checked live on 2026-11-25 with an approved API wallet — a real immediate-or-cancel long filled on the testnet through the deployed Worker and was read back from `userFills`; request signing matches the official SDK's testnet vectors. Real G2 glasses remain untested; everything above ran in the simulator or against the deployed backend.
 
 ## Safety
 

@@ -8,21 +8,21 @@ Built for the "Heads Up: Even Realities Hackathon" (track: Exchanges & Stocks). 
 
 ## Status
 
-| Part                                                                     | State                                                                                                                       |
-| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| Glasses display, gestures, card history                                  | Built, verified in the simulator                                                                                            |
-| Asset detection: 100 crypto assets and 27 tokenized US stocks on Binance | Built, measured (below)                                                                                                     |
-| Price card from Binance market data                                      | Built, verified in the simulator with live prices, and live through the deployed Worker                                     |
-| 24 h chart on the card (image container)                                 | Built, verified in the simulator with live data; image format to confirm on the glasses                                     |
-| Testnet order: tap, confirm, place, poll, result                         | Built; real MARKET orders filled on the Spot Testnet through the local and the deployed Worker (2026-11-24)                 |
-| "Why it moved" line from news (Finnhub + Claude Haiku 5.5)               | Built; checked live through the deployed Worker: cites a real headline, flat and no-catalyst paths included (2026-11-24)    |
-| Microphone streaming to Deepgram, listening modes                        | Built; a 30 s token minted by the deployed Worker opened a real nova-3 session (silence only); real speech still to run     |
-| Testnet position and PnL on the card                                     | Built; checked live after a real fill: quantity and average cost read back from the testnet account (2026-11-24)            |
-| Telegram share from the phone                                            | Built; a share and a price alert posted to the team group by the deployed Worker (2026-11-24)                               |
-| Hyperliquid testnet order (second venue, perps)                          | Built; signing matches the official SDK vectors and the real testnet accepted the signature; a fill needs an approved agent |
-| Packaging as `.ehpk`                                                     | Built: packaged against the deployed backend, no bundled secrets (2026-11-24)                                               |
+| Part                                                                     | State                                                                                                                    |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| Glasses display, gestures, card history                                  | Built, verified in the simulator                                                                                         |
+| Asset detection: 100 crypto assets and 27 tokenized US stocks on Binance | Built, measured (below)                                                                                                  |
+| Price card from Binance market data                                      | Built, verified in the simulator with live prices, and live through the deployed Worker                                  |
+| 24 h chart on the card (image container)                                 | Built, verified in the simulator with live data; image format to confirm on the glasses                                  |
+| Testnet order: tap, confirm, place, poll, result                         | Built; real MARKET orders filled on the Spot Testnet through the local and the deployed Worker (2026-11-24)              |
+| "Why it moved" line from news (Finnhub + Claude Haiku 5.5)               | Built; checked live through the deployed Worker: cites a real headline, flat and no-catalyst paths included (2026-11-24) |
+| Microphone streaming to Deepgram, listening modes                        | Built; a 30 s token minted by the deployed Worker opened a real nova-3 session (silence only); real speech still to run  |
+| Testnet position and PnL on the card                                     | Built; checked live after a real fill: quantity and average cost read back from the testnet account (2026-11-24)         |
+| Telegram share from the phone                                            | Built; a share and a price alert posted to the team group by the deployed Worker (2026-11-24)                            |
+| Hyperliquid testnet order (second venue, perps)                          | Built; checked live with an approved API wallet: a real IOC long filled through the deployed Worker (2026-11-25)         |
+| Packaging as `.ehpk`                                                     | Built: packaged against the deployed backend, no bundled secrets (2026-11-24)                                            |
 
-Still not verified live: a Hyperliquid fill (needs an approved API wallet), speech from a real microphone, and everything on real G2 glasses. The Worker runs on Cloudflare; market data must come from `api-gcp.binance.com` there (#88).
+Still not verified live: speech from a real microphone, and everything on real G2 glasses. The Worker runs on Cloudflare; market data must come from `api-gcp.binance.com` there (#88).
 
 ## How it works
 
