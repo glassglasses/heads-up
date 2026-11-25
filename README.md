@@ -80,7 +80,7 @@ pnpm install
 pnpm test
 ```
 
-Copy `worker/.dev.vars.example` to `worker/.dev.vars` and set `APP_KEY` plus any provider keys you have. For Telegram, create a bot with @BotFather, add it to the group, and set `TELEGRAM_BOT_TOKEN` and the numeric `TELEGRAM_CHAT_ID`. For Hyperliquid testnet, create an API wallet at `app.hyperliquid-testnet.xyz`, set `HL_AGENT_KEY` to its private key and `HL_ACCOUNT` to the account address, and set 1x isolated leverage for the assets you trade there.
+Copy `worker/.dev.vars.example` to `worker/.dev.vars` and set `APP_KEY` plus any provider keys you have. For Telegram, create a bot with @BotFather, add it to the group, and set `TELEGRAM_BOT_TOKEN` and the numeric `TELEGRAM_CHAT_ID` (e.g. `-1001234567890`, not `@name`). For Hyperliquid testnet, create an API wallet at `app.hyperliquid-testnet.xyz`, set `HL_AGENT_KEY` to its private key and `HL_ACCOUNT` to the account address, and set 1x isolated leverage for the assets you trade there. Testnet only.
 
 Start the local Cloudflare Worker at `http://localhost:8787`.
 
