@@ -33,7 +33,11 @@ Read and write: the read is automatic (zero taps), the write is two taps with an
 
 ## Status
 
-Checked live through the Worker deployed on Cloudflare, on 2026-11-24: Binance market data (prices, 24h change, candles — served by `api-gcp.binance.com`, the one public Binance host that does not block Workers egress), Polymarket odds, real MARKET orders filled on Binance Spot Testnet with the position read back, the explanation line citing a real headline (Finnhub + Claude), Deepgram temporary tokens opening a real streaming session, and Telegram shares and price alerts posted to a group. The `.ehpk` is packaged against that deployment. Hyperliquid: request signing matches the official SDK's testnet vectors, and the real testnet recovered our signer address from a signed order (rejecting it only because that throwaway key is not an approved API wallet); a fill still needs an approved API wallet. Real G2 glasses remain untested; everything above ran in the simulator or against the deployed backend.
+Live checks against the deployed Cloudflare Worker on 2026-11-24 covered Binance market data (prices, 24h change and candles), Polymarket odds, Binance Spot Testnet MARKET fills followed by a position read, the explanation line citing a real headline (Finnhub + Claude), and Telegram shares and price alerts posted to a group. Of the public Binance market data hosts probed from the Worker in Cloudflare's CDG location, only `api-gcp.binance.com` returned HTTP 200. The `.ehpk` is packaged against that deployment.
+
+A temporary Deepgram token opened a real streaming session with silence as input. Speech recognition from a real microphone still needs a test.
+
+Hyperliquid: request signing matches the official SDK's testnet vectors, and the real testnet recovered our signer address from a signed order (rejecting it only because that throwaway key is not an approved API wallet); a fill still needs an approved API wallet. Real G2 glasses remain untested; everything above ran in the simulator or against the deployed backend.
 
 ## Safety
 
