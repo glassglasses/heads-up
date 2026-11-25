@@ -8,21 +8,21 @@ Built for the "Heads Up: Even Realities Hackathon" (track: Exchanges & Stocks). 
 
 ## Status
 
-| Part                                                                     | State                                                                                                                       |
-| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| Glasses display, gestures, card history                                  | Built, verified in the simulator                                                                                            |
-| Asset detection: 100 crypto assets and 27 tokenized US stocks on Binance | Built, measured (below)                                                                                                     |
-| Price card from Binance market data                                      | Built, verified in the simulator with live prices                                                                           |
-| 24 h chart on the card (image container)                                 | Built, verified in the simulator with live data; image format to confirm on the glasses                                     |
-| Testnet order: tap, confirm, place, poll, result                         | Built; confirm and cancel verified in the simulator, the backend refusal shown without keys; a real fill needs testnet keys |
-| "Why it moved" line from news (Finnhub + Claude Haiku 5.5)               | Built, tested against mocked APIs; needs keys to run live                                                                   |
-| Microphone streaming to Deepgram, listening modes                        | Built, tested against a fake socket; needs a Deepgram key to run live                                                       |
-| Testnet position and PnL on the card                                     | Built, tested against a mocked Binance; needs testnet keys to run live                                                      |
-| Telegram share from the phone                                            | Built, tested against a mocked Telegram API; needs a bot token and group id                                                 |
-| Hyperliquid testnet order (second venue, perps)                          | Built; signing matches the official SDK vectors and the real testnet accepted the signature; a fill needs an approved agent |
-| Packaging as `.ehpk`                                                     | Script built; the real package needs the deployed backend URL                                                               |
+| Part                                                                     | State                                                                                                                    |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| Glasses display, gestures, card history                                  | Built, verified in the simulator                                                                                         |
+| Asset detection: 100 crypto assets and 27 tokenized US stocks on Binance | Built, measured (below)                                                                                                  |
+| Price card from Binance market data                                      | Built, verified in the simulator with live prices, and live through the deployed Worker                                  |
+| 24 h chart on the card (image container)                                 | Built, verified in the simulator with live data; image format to confirm on the glasses                                  |
+| Testnet order: tap, confirm, place, poll, result                         | Built; real MARKET orders filled on the Spot Testnet through the local and the deployed Worker (2026-11-24)              |
+| "Why it moved" line from news (Finnhub + Claude Haiku 5.5)               | Built; checked live through the deployed Worker: cites a real headline, flat and no-catalyst paths included (2026-11-24) |
+| Microphone streaming to Deepgram, listening modes                        | Built; a 30 s token minted by the deployed Worker opened a real nova-3 session (silence only); real speech still to run  |
+| Testnet position and PnL on the card                                     | Built; checked live after a real fill: quantity and average cost read back from the testnet account (2026-11-24)         |
+| Telegram share from the phone                                            | Built; a share and a price alert posted to the team group by the deployed Worker (2026-11-24)                            |
+| Hyperliquid testnet order (second venue, perps)                          | Built; checked live with an approved API wallet: a real IOC long filled through the deployed Worker (2026-11-25)         |
+| Packaging as `.ehpk`                                                     | Built: packaged against the deployed backend, no bundled secrets (2026-11-24)                                            |
 
-Not verified live yet, because the accounts do not exist: Deepgram streaming, Binance testnet fills, Finnhub news, Claude explanations, and the Worker deployed on Cloudflare.
+Still not verified live: speech from a real microphone, and everything on real G2 glasses. The Worker runs on Cloudflare; market data must come from `api-gcp.binance.com` there (#88).
 
 ## How it works
 
@@ -80,23 +80,25 @@ pnpm install
 pnpm test
 ```
 
-Backend (Cloudflare Worker, local):
+Copy `worker/.dev.vars.example` to `worker/.dev.vars` and set `APP_KEY` plus any provider keys you have. For Telegram, create a bot with @BotFather, add it to the group, and set `TELEGRAM_BOT_TOKEN` and the numeric `TELEGRAM_CHAT_ID`. For Hyperliquid testnet, create an API wallet at `app.hyperliquid-testnet.xyz`, set `HL_AGENT_KEY` to its private key and `HL_ACCOUNT` to the account address, and set 1x isolated leverage for the assets you trade there.
 
-```bash
-cp worker/.dev.vars.example worker/.dev.vars   # APP_KEY, plus provider keys when available
-# Telegram share: create a bot with @BotFather, add it to the group, set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID (the numeric group id, e.g. -1001234567890, not @name)
-# Hyperliquid testnet: on app.hyperliquid-testnet.xyz create an API wallet for the testnet account, set HL_AGENT_KEY (its private key) and HL_ACCOUNT (the account address), and set 1x isolated leverage on the assets you trade there. Testnet only.
-pnpm --filter @heads-up/worker dev             # http://localhost:8787
+Start the local Cloudflare Worker at `http://localhost:8787`.
+
+```sh
+pnpm --filter @heads-up/worker dev
 ```
 
-Plugin in the Even Hub simulator, without any provider key:
+To run the plugin in the Even Hub simulator without provider keys, create `plugin/.env.local` with the same `APP_KEY` as the Worker.
 
-```bash
-# plugin/.env.local
+```dotenv
 VITE_API_BASE_URL=http://localhost:8787
 VITE_APP_KEY=<same as APP_KEY>
 VITE_STT_MODE=scripted
+```
 
+Start the dev server and run the simulator in another terminal.
+
+```sh
 pnpm --filter @heads-up/plugin dev
 pnpm --filter @heads-up/plugin exec evenhub-simulator 'http://localhost:5173/?demo=1&debug=1' --automation-port 9898
 ```
@@ -105,10 +107,26 @@ Tap once on the idle screen to start the scripted conversation; type sentences o
 
 End-to-end check (simulator running as above): `pnpm --filter @heads-up/plugin e2e`. Keep the simulator window visible: with the window hidden, the scripted conversation stopped after its first line and resumed as soon as the window was brought to the front, which we attribute to macOS suspending the WebView's timers (observed, not confirmed by a timer probe).
 
-Package for the Even Hub. First add the deployed Worker origin to the `network` whitelist in `plugin/app.json`. The script refuses localhost, URLs missing from the whitelist, placeholder keys, scripted mode and bundled secrets:
+### Package for Even Hub
 
-```bash
-VITE_API_BASE_URL=https://<worker host> VITE_APP_KEY=<key> VITE_STT_MODE=deepgram pnpm --filter @heads-up/plugin run pack
+Add the deployed Worker origin to the `network` whitelist in `plugin/app.json`. The packaging script validates the HTTPS URL, whitelist, app key and Deepgram mode, then scans the bundle for secrets before writing `plugin/heads-up.ehpk`. Replace the example URL and `change-me` with the deployed Worker URL and its app key.
+
+#### macOS and Linux (zsh or Bash)
+
+```sh
+VITE_API_BASE_URL='https://your-worker.example.com' \
+VITE_APP_KEY='change-me' \
+VITE_STT_MODE=deepgram \
+pnpm --filter @heads-up/plugin run pack
+```
+
+#### Windows (PowerShell)
+
+```powershell
+$env:VITE_API_BASE_URL = 'https://your-worker.example.com'
+$env:VITE_APP_KEY = 'change-me'
+$env:VITE_STT_MODE = 'deepgram'
+pnpm --filter @heads-up/plugin run pack
 ```
 
 ## Repository

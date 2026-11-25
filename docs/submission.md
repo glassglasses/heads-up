@@ -33,7 +33,11 @@ Read and write: the read is automatic (zero taps), the write is two taps with an
 
 ## Status
 
-Checked live: Binance public market data (prices, 24h change, candles) and Polymarket odds through a local backend, on 2026-11-24. Built and tested against mocked APIs, waiting for accounts to run live: Deepgram speech-to-text, Binance Spot Testnet orders and position, Finnhub news with the Claude explanation, Telegram shares and alerts, and the deployed Cloudflare Worker. Hyperliquid: request signing matches the official SDK's testnet vectors, and the real testnet recovered our signer address from a signed order (rejecting it only because that throwaway key is not an approved API wallet); no order has filled yet.
+Live checks against the deployed Cloudflare Worker on 2026-11-24 covered Binance market data (prices, 24h change and candles), Polymarket odds, Binance Spot Testnet MARKET fills followed by a position read, the explanation line citing a real headline (Finnhub + Claude), and Telegram shares and price alerts posted to a group. Of the public Binance market data hosts probed from the Worker in Cloudflare's CDG location, only `api-gcp.binance.com` returned HTTP 200. The `.ehpk` is packaged against that deployment.
+
+A temporary Deepgram token opened a real streaming session with silence as input. Speech recognition from a real microphone still needs a test.
+
+Hyperliquid: checked live on 2026-11-25 with an approved API wallet — a real immediate-or-cancel long filled on the testnet through the deployed Worker and was read back from `userFills`; request signing matches the official SDK's testnet vectors. Real G2 glasses remain untested; everything above ran in the simulator or against the deployed backend.
 
 ## Safety
 
