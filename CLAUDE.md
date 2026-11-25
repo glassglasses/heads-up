@@ -35,4 +35,4 @@ Node 24 is required (`.node-version`; with fnm: `eval "$(fnm env)" && fnm use 24
 - Binance testnet `newClientOrderId` is unique only among open orders; a filled MARKET order frees it (Binance spot testnet docs). Order dedupe must live in the Worker (plan.md 6.2).
 - Binance tokenized stocks trade as `<TICKER>BUSDT` (e.g. `NVDABUSDT`); the lexicon maps them to display symbols.
 - TypeScript is pinned to 6.0.x because typescript-eslint does not support 6.1+ yet.
-- A Windows checkout with CRLF line endings can fail `pnpm format:check`. Use an LF checkout to match Linux CI. The pack script uses `execFileSync`, which cannot launch the Windows `pnpm.cmd` shim. Run the README packaging command in WSL or Linux with Node 24 and pnpm installed there. This keeps the checks for the backend URL, network allowlist, app key, and Deepgram mode before the build, plus the secret scan before packaging.
+- The packaging script runs the Vite and Even Hub JavaScript entry points directly with Node. Keep this path independent of shell shims so the README command works on macOS, Linux, and Windows.

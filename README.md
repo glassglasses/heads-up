@@ -80,23 +80,25 @@ pnpm install
 pnpm test
 ```
 
-Backend (Cloudflare Worker, local):
+Copy `worker/.dev.vars.example` to `worker/.dev.vars` and set `APP_KEY` plus any provider keys you have. For Telegram, create a bot with @BotFather, add it to the group, and set `TELEGRAM_BOT_TOKEN` and the numeric `TELEGRAM_CHAT_ID`. For Hyperliquid testnet, create an API wallet at `app.hyperliquid-testnet.xyz`, set `HL_AGENT_KEY` to its private key and `HL_ACCOUNT` to the account address, and set 1x isolated leverage for the assets you trade there.
 
-```bash
-cp worker/.dev.vars.example worker/.dev.vars   # APP_KEY, plus provider keys when available
-# Telegram share: create a bot with @BotFather, add it to the group, set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID (the numeric group id, e.g. -1001234567890, not @name)
-# Hyperliquid testnet: on app.hyperliquid-testnet.xyz create an API wallet for the testnet account, set HL_AGENT_KEY (its private key) and HL_ACCOUNT (the account address), and set 1x isolated leverage on the assets you trade there. Testnet only.
-pnpm --filter @heads-up/worker dev             # http://localhost:8787
+Start the local Cloudflare Worker at `http://localhost:8787`.
+
+```sh
+pnpm --filter @heads-up/worker dev
 ```
 
-Plugin in the Even Hub simulator, without any provider key:
+To run the plugin in the Even Hub simulator without provider keys, create `plugin/.env.local` with the same `APP_KEY` as the Worker.
 
-```bash
-# plugin/.env.local
+```dotenv
 VITE_API_BASE_URL=http://localhost:8787
 VITE_APP_KEY=<same as APP_KEY>
 VITE_STT_MODE=scripted
+```
 
+Start the dev server and run the simulator in another terminal.
+
+```sh
 pnpm --filter @heads-up/plugin dev
 pnpm --filter @heads-up/plugin exec evenhub-simulator 'http://localhost:5173/?demo=1&debug=1' --automation-port 9898
 ```
@@ -105,10 +107,26 @@ Tap once on the idle screen to start the scripted conversation; type sentences o
 
 End-to-end check (simulator running as above): `pnpm --filter @heads-up/plugin e2e`. Keep the simulator window visible: with the window hidden, the scripted conversation stopped after its first line and resumed as soon as the window was brought to the front, which we attribute to macOS suspending the WebView's timers (observed, not confirmed by a timer probe).
 
-Package for the Even Hub. First add the deployed Worker origin to the `network` whitelist in `plugin/app.json`. The script refuses localhost, URLs missing from the whitelist, placeholder keys, scripted mode and bundled secrets:
+### Package for Even Hub
 
-```bash
-VITE_API_BASE_URL=https://<worker host> VITE_APP_KEY=<key> VITE_STT_MODE=deepgram pnpm --filter @heads-up/plugin run pack
+Add the deployed Worker origin to the `network` whitelist in `plugin/app.json`. The packaging script validates the HTTPS URL, whitelist, app key and Deepgram mode, then scans the bundle for secrets before writing `plugin/heads-up.ehpk`. Replace the example URL and `change-me` with the deployed Worker URL and its app key.
+
+#### macOS and Linux (zsh or Bash)
+
+```sh
+VITE_API_BASE_URL='https://your-worker.example.com' \
+VITE_APP_KEY='change-me' \
+VITE_STT_MODE=deepgram \
+pnpm --filter @heads-up/plugin run pack
+```
+
+#### Windows (PowerShell)
+
+```powershell
+$env:VITE_API_BASE_URL = 'https://your-worker.example.com'
+$env:VITE_APP_KEY = 'change-me'
+$env:VITE_STT_MODE = 'deepgram'
+pnpm --filter @heads-up/plugin run pack
 ```
 
 ## Repository
