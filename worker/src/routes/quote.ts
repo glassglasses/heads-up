@@ -2,8 +2,11 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import { createTtlCache } from '../lib/ttl-cache';
 
-export const BINANCE_MARKET_DATA_URL = 'https://data-api.binance.vision/api/v3/ticker/24hr';
-export const BINANCE_KLINES_URL = 'https://data-api.binance.vision/api/v3/klines';
+// data-api.binance.vision and api(1-4).binance.com answer 403 to Cloudflare Workers egress
+// (checked from a deployed Worker, colo CDG, 2026-11-24); api-gcp.binance.com serves the same
+// public market data and answers 200.
+export const BINANCE_MARKET_DATA_URL = 'https://api-gcp.binance.com/api/v3/ticker/24hr';
+export const BINANCE_KLINES_URL = 'https://api-gcp.binance.com/api/v3/klines';
 // 25 hourly closes: the first one is about 24 h old, matching the ticker's 24 h change.
 export const SPARK_POINTS = 25;
 // One candle per hour of the last 24 h; the newest one is the hour in progress.
