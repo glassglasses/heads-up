@@ -12,17 +12,17 @@ Built for the "Heads Up: Even Realities Hackathon" (track: Exchanges & Stocks). 
 | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
 | Glasses display, gestures, card history                                  | Built, verified in the simulator                                                                                            |
 | Asset detection: 100 crypto assets and 27 tokenized US stocks on Binance | Built, measured (below)                                                                                                     |
-| Price card from Binance market data                                      | Built, verified in the simulator with live prices                                                                           |
+| Price card from Binance market data                                      | Built, verified in the simulator with live prices, and live through the deployed Worker                                     |
 | 24 h chart on the card (image container)                                 | Built, verified in the simulator with live data; image format to confirm on the glasses                                     |
-| Testnet order: tap, confirm, place, poll, result                         | Built; confirm and cancel verified in the simulator, the backend refusal shown without keys; a real fill needs testnet keys |
-| "Why it moved" line from news (Finnhub + Claude Haiku 5.5)               | Built, tested against mocked APIs; needs keys to run live                                                                   |
-| Microphone streaming to Deepgram, listening modes                        | Built, tested against a fake socket; needs a Deepgram key to run live                                                       |
-| Testnet position and PnL on the card                                     | Built, tested against a mocked Binance; needs testnet keys to run live                                                      |
-| Telegram share from the phone                                            | Built, tested against a mocked Telegram API; needs a bot token and group id                                                 |
+| Testnet order: tap, confirm, place, poll, result                         | Built; real MARKET orders filled on the Spot Testnet through the local and the deployed Worker (2026-11-24)                 |
+| "Why it moved" line from news (Finnhub + Claude Haiku 5.5)               | Built; checked live through the deployed Worker: cites a real headline, flat and no-catalyst paths included (2026-11-24)    |
+| Microphone streaming to Deepgram, listening modes                        | Built; a 30 s token minted by the deployed Worker opened a real nova-3 session (silence only); real speech still to run     |
+| Testnet position and PnL on the card                                     | Built; checked live after a real fill: quantity and average cost read back from the testnet account (2026-11-24)            |
+| Telegram share from the phone                                            | Built; a share and a price alert posted to the team group by the deployed Worker (2026-11-24)                               |
 | Hyperliquid testnet order (second venue, perps)                          | Built; signing matches the official SDK vectors and the real testnet accepted the signature; a fill needs an approved agent |
-| Packaging as `.ehpk`                                                     | Script built; the real package needs the deployed backend URL                                                               |
+| Packaging as `.ehpk`                                                     | Built: packaged against the deployed backend, no bundled secrets (2026-11-24)                                               |
 
-Not verified live yet, because the accounts do not exist: Deepgram streaming, Binance testnet fills, Finnhub news, Claude explanations, and the Worker deployed on Cloudflare.
+Still not verified live: a Hyperliquid fill (needs an approved API wallet), speech from a real microphone, and everything on real G2 glasses. The Worker runs on Cloudflare; market data must come from `api-gcp.binance.com` there (#88).
 
 ## How it works
 

@@ -35,3 +35,4 @@ Node 24 is required (`.node-version`; with fnm: `eval "$(fnm env)" && fnm use 24
 - Binance testnet `newClientOrderId` is unique only among open orders; a filled MARKET order frees it (Binance spot testnet docs). Order dedupe must live in the Worker (plan.md 6.2).
 - Binance tokenized stocks trade as `<TICKER>BUSDT` (e.g. `NVDABUSDT`); the lexicon maps them to display symbols.
 - TypeScript is pinned to 6.0.x because typescript-eslint does not support 6.1+ yet.
+- On Windows the checkout is CRLF, so `pnpm format:check` flags every file even though the committed content is clean (CI on Linux is unaffected), and `plugin/scripts/pack.ts` cannot spawn pnpm (`execFileSync` does not start `.cmd` shims): run its three steps by hand (vite build with the `VITE_` variables, the dist secret scan, `evenhub pack`).
