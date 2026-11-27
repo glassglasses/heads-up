@@ -6,6 +6,26 @@ Built for the "Heads Up: Even Realities Hackathon" (track: Exchanges & Stocks). 
 
 > Testnet only. No real funds, no custody, not financial advice.
 
+## Why glasses
+
+Assets come up in conversation. On a call, in a Space or at a meetup, someone says "Solana is ripping" or "did you see Hyperliquid?". Checking means taking out a phone, opening an exchange app and searching: slow, and rude in the moment. Acting takes longer still.
+
+Glasses fit that moment better than a phone:
+
+- **Nothing to do to read.** The card arrives because the asset was said. Eyes stay up, hands stay free.
+- **A glance is enough.** One card at a time on the 576x288 single-colour display: price, 24h change, a 24 h chart and one line on why it moved. It leaves by itself after 10 s.
+- **Two taps to act.** A tap opens a confirm screen, a second tap places the testnet order, a swipe changes the amount.
+
+## Judging criteria and where to check each one
+
+| Criterion (weight)                  | What Heads Up does                                                                                                                                                                                                                                                                          | Where to check                                                                                                                                                                                                                                                                          |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Usefulness on G2 (30%)              | An asset heard in a conversation becomes a card with no gesture: 100 crypto assets and 27 tokenized US stocks, by their spoken names. Ordinary words such as "link" or "apple" need a finance word nearby.                                                                                  | [`docs/evidence/2026-11-27-e2e-glasses.txt`](docs/evidence/2026-11-27-e2e-glasses.txt): the screens of a full run. `packages/detector/test/precision.test.ts` pins 97.0% precision and 91.4% recall on 60 sentences; `packages/detector/test/traps.test.ts` covers the ambiguous words. |
+| Read and write (25%)                | Read: Binance price, 24h change and candles, the testnet position with its PnL, Polymarket odds on the card or by voice. Write: a MARKET order on Binance Spot Testnet after tap and confirm, a long on Hyperliquid testnet as a second venue, a share or a price alert posted to Telegram. | `worker/src/routes/order.ts` and `plugin/src/order/flow.ts` with their tests. [`docs/evidence/`](docs/evidence/README.md): the confirm screen, the position read from the testnet account, live quotes and odds. Fills on the testnets: Status table below.                             |
+| Technical execution (20%)           | 690 tests; CI on every PR, with the package built on Linux, macOS and Windows. A lost order response is polled, never resent. The package build refuses to bundle a secret. Provider keys exist only in the backend.                                                                        | [`docs/evidence/2026-11-27-clean-clone.md`](docs/evidence/2026-11-27-clean-clone.md): every check on fresh clones under Node 24, 22 and 20. `.github/workflows/ci.yml`. The guarantees table in [`AGENTS.md`](AGENTS.md) maps each guarantee to its code and tests.                     |
+| UX for display and voice (15%)      | Three zones on the display: a dim status bar with the microphone state, a framed card, a hint bar that names the gesture available. Rising candles are filled and falling ones hollow, since the display has one colour. Assets need no wake word, and "odds on PSG" asks Polymarket.       | Captures below and in [`docs/evidence/`](docs/evidence/README.md). Frame limits are tested in `plugin/src/cards/format.test.ts` and `plugin/src/odds/format.test.ts`. Gestures table below.                                                                                             |
+| Business potential and safety (10%) | Audience and what a product still needs: section before Setup. Testnet only, a confirm step before any order, an exposure cap on Hyperliquid, a notice before the first listening, an on-demand mode, no audio stored.                                                                      | Privacy section below. `worker/src/routes/hl-order.test.ts` (cap), `plugin/src/app/heads-up.test.ts` (nothing is sent before the notice is accepted), `plugin/scripts/package-checks.test.ts` (no secret in the package).                                                               |
+
 ## Status
 
 | Part                                                                     | State                                                                                                                    |
@@ -81,6 +101,18 @@ Design, research and every deviation from the design: [`plan.md`](plan.md) (sect
 Dated outputs behind these figures and behind a live run are in [`docs/evidence/`](docs/evidence/README.md).
 
 The sentences were written by us, not transcribed from real speech, so precision on live transcripts will be lower. With `?debug=1`, the plugin logs p50 and p90 every 30 s for five stages: audio sent to interim transcript, audio sent to final transcript, transcript to card, card to price, card to explanation. Audio-to-transcript times are matched from Deepgram's `start` and `duration` against the audio actually sent. One simulator run of `pnpm --filter @heads-up/plugin e2e` (scripted input, local Worker, 3 cards) logged card to price p50 1,118 ms and p90 1,119 ms: too few samples to be more than an order of magnitude. The speech-to-text stages need the Deepgram key.
+
+## Who it is for, and what a product still needs
+
+Heads Up is for active crypto and stock traders who spend their day in calls, Spaces and meetups, and want to check, and sometimes act, without leaving the conversation.
+
+This build proves the loop on testnet. What separates it from a product is known:
+
+- **One shared account.** Every wearer of this build trades on one Binance Spot Testnet account, the team's, whose keys stay in the backend. The position and the PnL on a card are that account's. Per-user exchange keys through a pairing code are the next step; the hackathon rules point to that flow because Google sign-in does not work in the WebView.
+- **No real money.** Orders only go to testnets. Real-money orders, custody and wallets are out of scope.
+- **Foreground only.** The plugin listens and alerts while the app is open; the platform gives it no background execution.
+- **English only**, for asset names and for "odds on".
+- **Running costs** come from speech-to-text per minute of listening, one small model call per explained card and the news API. Quotes, odds and testnet orders use public or testnet APIs.
 
 ## Setup
 
