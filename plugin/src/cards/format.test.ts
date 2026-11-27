@@ -8,6 +8,7 @@ import {
   formatCard,
   formatChange,
   formatIdle,
+  formatListeningNotice,
   formatPrice,
   truncate,
   wrap,
@@ -255,5 +256,20 @@ describe('formatIdle', () => {
 
   it('says it is listening while the mic is on', () => {
     expect(formatIdle(true).body).toContain('Listening for assets...');
+  });
+});
+
+describe('formatListeningNotice', () => {
+  it('sends the wearer to the phone and shows the microphone as off', () => {
+    const screen = formatListeningNotice();
+    expect([screen.status, screen.body]).toEqual([
+      'mic off',
+      expect.stringContaining('on your phone'),
+    ]);
+  });
+
+  it('fits the frame', () => {
+    const lines = formatListeningNotice().body.split('\n');
+    expect(Math.max(...lines.map((l) => l.length))).toBeLessThanOrEqual(BODY_CHARS);
   });
 });

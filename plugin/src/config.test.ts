@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { readConfig, storedOrderUsd } from './config.ts';
+import { needsListeningNotice, readConfig, storedOrderUsd } from './config.ts';
+
+describe('needsListeningNotice', () => {
+  it.each([
+    ['deepgram', '', true],
+    ['deepgram', 'yes', true],
+    ['deepgram', '1', false],
+    ['scripted', '', false],
+  ] as const)('with %s speech-to-text and stored answer "%s": %s', (mode, stored, expected) => {
+    expect(needsListeningNotice(mode, stored)).toBe(expected);
+  });
+});
 
 describe('readConfig', () => {
   it('defaults to scripted speech-to-text', () => {

@@ -186,3 +186,11 @@ export function formatIdle(
     hint: listening ? 'Say an asset name, e.g. "solana"' : paused,
   };
 }
+
+export function formatListeningNotice(): Screen {
+  return {
+    status: statusLine(false),
+    body: ['Heads Up', '', 'Open Heads Up on your phone', 'to allow listening'].join('\n'),
+    hint: 'Double tap to exit',
+  };
+}

@@ -29,7 +29,7 @@ Active crypto and stock traders who want to stay in the conversation and still c
 5. Tap, confirm, and a MARKET order is placed on Binance Spot Testnet ($25, $50 or $100, set on the phone). Lost responses are polled, never blindly resent. A phone setting switches the venue to a long on Hyperliquid testnet perps instead (crypto only) (immediate-or-cancel buy at most 5% above the mid, $500 exposure cap).
 6. From the phone, a recent card can be shared to a Telegram group with its Binance price, or watched with a price alert that fires once on a 3% move either way from the price when it was set: when it fires, the glasses show it and the bot posts it to the group. The backend writes every message itself from Binance numbers, so the public app key cannot make the bot post free text.
 
-Read and write: the read is automatic (zero taps), the write is two taps with an amount chosen once on the phone. Privacy: on-demand listening mode, visible microphone state, no audio stored.
+Read and write: the read is automatic (zero taps), the write is two taps with an amount chosen once on the phone. Privacy: a first-launch notice that the microphone also hears the people around you (nothing is sent before it is accepted), on-demand listening mode, visible microphone state, no audio stored.
 
 ## Status
 

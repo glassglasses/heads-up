@@ -988,3 +988,72 @@ describe('createHeadsUp chart', () => {
     expect(charts.every((c) => c === null)).toBe(true);
   });
 });
+
+describe('createHeadsUp listening notice', () => {
+  function noticeApp() {
+    const screens: string[] = [];
+    const mic: boolean[] = [];
+    let sttStarts = 0;
+    let accept: () => void = () => {};
+    const app = createHeadsUp({
+      display: { show: (screen) => screens.push(screenText(screen)) },
+      stt: {
+        start: () => {
+          sttStarts++;
+          return Promise.resolve();
+        },
+        sendPcm: () => {},
+        stop: () => {},
+      },
+      matcher: createMatcher(assets),
+      api: { getQuote: () => Promise.resolve({ price: 1, changePercent: 1 }), ...noOrders },
+      orderUsd: 50,
+      setMic: (on) => {
+        mic.push(on);
+        return Promise.resolve(true);
+      },
+      confirmListening: () => new Promise<void>((resolve) => (accept = resolve)),
+      timers: noTimers,
+    });
+    return { app, screens, mic, sttStarts: () => sttStarts, accept: () => accept() };
+  }
+
+  it('starts neither speech-to-text nor the microphone before the notice is accepted', async () => {
+    const { app, mic, sttStarts } = noticeApp();
+    void app.start();
+    await settle();
+    expect([sttStarts(), mic]).toEqual([0, []]);
+  });
+
+  it('points to the phone on the glasses and ignores gestures while it waits', async () => {
+    const { app, screens, mic } = noticeApp();
+    void app.start();
+    await settle();
+    app.handleGesture('long-press');
+    await settle();
+    expect([screens.at(-1), mic]).toEqual([expect.stringContaining('on your phone'), []]);
+  });
+
+  it('starts listening once the notice is accepted', async () => {
+    const { app, screens, mic, sttStarts, accept } = noticeApp();
+    const started = app.start();
+    await settle();
+    accept();
+    await started;
+    expect([sttStarts(), mic, screens.at(-1)]).toEqual([
+      1,
+      [true],
+      expect.stringContaining('Listening for assets'),
+    ]);
+  });
+
+  it('starts nothing when the app is closed before the notice is accepted', async () => {
+    const { app, mic, sttStarts, accept } = noticeApp();
+    const started = app.start();
+    await settle();
+    app.stop();
+    accept();
+    await started;
+    expect([sttStarts(), mic]).toEqual([0, []]);
+  });
+});
