@@ -4,10 +4,17 @@ import type { OrderRequest, OrderResult, WhyResult } from '../api.ts';
 import type { CardTimers } from '../cards/controller.ts';
 import type { Holding, QuoteView } from '../cards/format.ts';
 import type { Candle } from '../chart/candles.ts';
+import type { MarketOdds } from '../odds/format.ts';
 import type { SttHandlers } from '../stt/provider.ts';
 import { screenText } from '../screen.ts';
 import { createScriptedStt, type ScriptedStt } from '../stt/scripted.ts';
-import { LISTEN_WINDOW_MS, createHeadsUp, type HeadsUp } from './heads-up.ts';
+import {
+  LISTEN_WINDOW_MS,
+  ODDS_PENDING_MS,
+  createHeadsUp,
+  type HeadsUp,
+  type HeadsUpDeps,
+} from './heads-up.ts';
 
 const assets: LexiconAsset[] = [
   {
@@ -157,6 +164,228 @@ describe('createHeadsUp Polymarket odds', () => {
     stt.say('solana');
     await settle();
     expect(screens.at(-1)).toContain('Polymarket 20%: Will SOL hit $300?');
+  });
+});
+
+describe('createHeadsUp spoken odds', () => {
+  const psgMatch: MarketOdds = {
+    kind: 'game',
+    title: 'Paris Saint-Germain FC vs. FC Lorient',
+    startsAt: '2026-11-28T19:45:00.000Z',
+    outcomes: [
+      { label: 'Paris Saint-Germain FC', p: 0.81 },
+      { label: 'Draw', p: 0.13 },
+      { label: 'FC Lorient', p: 0.06 },
+    ],
+  };
+  const idle = expect.stringContaining('Say an asset name') as unknown;
+  type Search = (subject: string) => Promise<MarketOdds | null>;
+
+  const oddsApp = (searchOdds: Search, extra: Partial<HeadsUpDeps> = {}) => {
+    const screens: string[] = [];
+    const pending: (() => void)[] = [];
+    const warnings: string[] = [];
+    const stt = createScriptedStt();
+    const app = createHeadsUp({
+      display: { show: (screen) => screens.push(screenText(screen)) },
+      stt,
+      matcher: createMatcher(assets),
+      api: {
+        ...noOrders,
+        getQuote: () => Promise.resolve({ price: 187.4, changePercent: 6.2 }),
+        searchOdds,
+      },
+      orderUsd: 50,
+      setMic: () => Promise.resolve(true),
+      timers: { setTimeout: (run) => pending.push(run), clearTimeout: () => {} },
+      timeZone: 'UTC',
+      onWarning: (err) => warnings.push(err.message),
+      ...extra,
+    });
+    return { app, stt, screens, pending, warnings };
+  };
+
+  it('shows the next match of the club asked about', async () => {
+    const searchOdds = vi.fn<Search>(() => Promise.resolve(psgMatch));
+    const { app, stt, screens } = oddsApp(searchOdds);
+    await app.start();
+    stt.say('What are the odds on PSG?');
+    await settle();
+    expect([searchOdds.mock.calls, screens.at(-1)]).toEqual([
+      [['psg']],
+      [
+        'Polymarket   mic on',
+        'Paris Saint-Germain',
+        'FC vs. FC Lorient',
+        'Sat 28 Nov, 19:45',
+        'Paris Saint-Germain FC  81%',
+        'Draw  13%',
+        'FC Lorient  6%',
+        'tap: close',
+      ].join('\n'),
+    ]);
+  });
+
+  it('draws the chart of the side asked about, and clears it with the answer', async () => {
+    const candles: Candle[] = [
+      [0.8, 0.82, 0.79, 0.81],
+      [0.81, 0.82, 0.8, 0.815],
+    ];
+    const charts: (readonly Candle[] | null)[] = [];
+    const charted = {
+      ...psgMatch,
+      chart: { label: 'Paris Saint-Germain FC', candles, hours: 168 },
+    };
+    const { app, stt, screens } = oddsApp(() => Promise.resolve(charted), {
+      chart: { show: (shown) => charts.push(shown) },
+    });
+    await app.start();
+    stt.say('odds on PSG');
+    await settle();
+    const caption = screens.at(-1)?.split('\n').at(-2);
+    app.handleGesture('tap');
+    expect([caption, charts.at(-2), charts.at(-1)]).toEqual([
+      '7d: Paris Saint-Germain FC +1.5 pts',
+      candles,
+      null,
+    ]);
+  });
+
+  it('says so when nothing is open for the subject', async () => {
+    const { app, stt, screens } = oddsApp(() => Promise.resolve(null));
+    await app.start();
+    stt.say('odds on zzzz');
+    await settle();
+    expect(screens.at(-1)).toBe('Polymarket   mic on\nNo open market for\n"zzzz"\ntap: close');
+  });
+
+  it('leaves an asset to its card, which already carries the odds', async () => {
+    const searchOdds = vi.fn<Search>(() => Promise.resolve(psgMatch));
+    const { app, stt, screens } = oddsApp(searchOdds);
+    await app.start();
+    stt.say('what are the odds on bitcoin');
+    await settle();
+    expect([searchOdds.mock.calls.length, screens.at(-1)]).toEqual([
+      0,
+      expect.stringContaining('BTC  Bitcoin'),
+    ]);
+  });
+
+  it('takes the subject from the next segment when the speaker pauses after the trigger', async () => {
+    const searchOdds = vi.fn<Search>(() => Promise.resolve(psgMatch));
+    const { app, stt } = oddsApp(searchOdds);
+    await app.start();
+    stt.say('What are the odds on');
+    stt.say('Paris Saint-Germain.');
+    await settle();
+    expect(searchOdds.mock.calls).toEqual([['paris saint germain']]);
+  });
+
+  it('forgets a trigger that got no subject in time', async () => {
+    let clock = 0;
+    const searchOdds = vi.fn<Search>(() => Promise.resolve(psgMatch));
+    const { app, stt } = oddsApp(searchOdds, { now: () => clock });
+    await app.start();
+    stt.say('what are the odds on');
+    clock += ODDS_PENDING_MS + 1;
+    stt.say('lunch was great');
+    stt.say('really great');
+    await settle();
+    expect(searchOdds).not.toHaveBeenCalled();
+  });
+
+  it('does not take another question for the subject of a pending one', async () => {
+    const searchOdds = vi.fn<Search>(() => Promise.resolve(psgMatch));
+    const { app, stt } = oddsApp(searchOdds);
+    await app.start();
+    stt.say('What are the odds on');
+    stt.say('what are the odds on it');
+    stt.say('really');
+    await settle();
+    expect(searchOdds).not.toHaveBeenCalled();
+  });
+
+  it('drops an answer that arrives after a newer card', async () => {
+    let release: (odds: MarketOdds) => void = () => {};
+    const slow = () => new Promise<MarketOdds | null>((resolve) => (release = resolve));
+    const { app, stt, screens } = oddsApp(slow);
+    await app.start();
+    stt.say('odds on PSG');
+    stt.say('solana');
+    await settle();
+    release(psgMatch);
+    await settle();
+    expect(screens.at(-1)).toContain('SOL  Solana');
+  });
+
+  it('drops an answer that arrives after a price alert', async () => {
+    let release: (odds: MarketOdds) => void = () => {};
+    const slow = () => new Promise<MarketOdds | null>((resolve) => (release = resolve));
+    const { app, stt, screens } = oddsApp(slow);
+    await app.start();
+    stt.say('odds on PSG');
+    app.showAlert({
+      pair: 'SOLUSDT',
+      symbol: 'SOL',
+      name: 'Solana',
+      base: 100,
+      price: 103.5,
+      movePercent: 3.5,
+    });
+    release(psgMatch);
+    await settle();
+    expect(screens.at(-1)).toContain('price alert');
+  });
+
+  it('closes on a gesture or by itself, and gives way to a new card', async () => {
+    const { app, stt, screens, pending } = oddsApp(() => Promise.resolve(psgMatch));
+    await app.start();
+    stt.say('odds on PSG');
+    await settle();
+    app.handleGesture('tap');
+    const afterTap = screens.at(-1);
+    stt.say('odds on PSG');
+    await settle();
+    pending.at(-1)?.();
+    const afterTimeout = screens.at(-1);
+    stt.say('odds on PSG');
+    await settle();
+    stt.say('solana');
+    await settle();
+    expect([afterTap, afterTimeout, screens.at(-1)]).toEqual([
+      idle,
+      idle,
+      expect.stringContaining('SOL  Solana'),
+    ]);
+  });
+
+  it('ignores an answer that a newer question replaced', async () => {
+    let releaseFirst: (odds: MarketOdds) => void = () => {};
+    const searchOdds = vi
+      .fn<Search>()
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            releaseFirst = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(null);
+    const { app, stt, screens } = oddsApp(searchOdds);
+    await app.start();
+    stt.say('odds on PSG');
+    stt.say('odds on zzzz');
+    await settle();
+    releaseFirst(psgMatch);
+    await settle();
+    expect(screens.at(-1)).toContain('No open market for\n"zzzz"');
+  });
+
+  it('reports a failed search as a warning and shows nothing', async () => {
+    const { app, stt, screens, warnings } = oddsApp(() => Promise.reject(new Error('down')));
+    await app.start();
+    stt.say('odds on PSG');
+    await settle();
+    expect([warnings, screens.at(-1)]).toEqual([['down'], idle]);
   });
 });
 

@@ -259,8 +259,9 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
     }),
     el('p', {
       textContent:
-        'Heads Up stores no audio and no transcript, and its backend only receives the assets ' +
-        'it detects. Deepgram keeps the audio only for as long as it takes to process it.',
+        'Heads Up stores no audio and no transcript. Its backend only receives the assets it ' +
+        'detects and the few words you say after "odds on", which it looks up on Polymarket. ' +
+        'Deepgram keeps the audio only for as long as it takes to process it.',
     }),
     el('p', {
       textContent:
@@ -306,6 +307,7 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
           gesture('Tap', 'buy on testnet, then tap again to confirm'),
           gesture('Swipe', 'browse card history, or cancel an order'),
           gesture('Double tap', 'exit'),
+          gesture('Say "odds on PSG"', 'Polymarket odds for the next match'),
         ]),
       ]),
       el('footer', {}, [

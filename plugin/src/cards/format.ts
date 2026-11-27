@@ -46,7 +46,7 @@ export const WHY_MAX_LINES = 2;
 export const ODDS_MAX_LINES = 2;
 // Lines the frame holds below the status bar; three of them sit beside the chart.
 export const BODY_LINES = 7;
-const BESIDE_CHART_LINES = 3;
+export const BESIDE_CHART_LINES = 3;
 const LISTENING_MARK = 'mic on';
 const PAUSED_MARK = 'mic off';
 const PRICE_DECIMALS_ABOVE_ONE = 2;

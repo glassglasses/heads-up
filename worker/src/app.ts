@@ -5,6 +5,7 @@ import { APP_KEY_HEADER, requireAppKey } from './middleware/app-key';
 import { rateLimit } from './middleware/rate-limit';
 import { hlOrderRoutes } from './routes/hl-order';
 import { oddsRoute } from './routes/odds';
+import { oddsSearchRoute } from './routes/odds-search';
 import { orderRoutes } from './routes/order';
 import { positionRoute } from './routes/position';
 import { shareRoute } from './routes/share';
@@ -47,6 +48,7 @@ export function createApp(options: AppOptions = {}) {
   api.route('/', positionRoute({ fetch: upstream, now: options.now ?? Date.now }));
   api.route('/', shareRoute({ fetch: upstream, now: options.now ?? Date.now }));
   api.route('/', oddsRoute({ fetch: upstream, now: options.now ?? Date.now }));
+  api.route('/', oddsSearchRoute({ fetch: upstream, now: options.now ?? Date.now }));
   api.route(
     '/',
     whyRoute({
