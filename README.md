@@ -41,7 +41,7 @@ Glasses fit that moment better than a phone:
 | Telegram share from the phone                                            | Built; a share and a price alert posted to the team group by the deployed Worker (2026-11-24)                            |
 | Polymarket odds by voice: "odds on PSG"                                  | Built; verified in the simulator with scripted input, and live through the deployed Worker (2026-11-27)                  |
 | Hyperliquid testnet order (second venue, perps)                          | Built; checked live with an approved API wallet: a real IOC long filled through the deployed Worker (2026-11-25)         |
-| Packaging as `.ehpk`                                                     | Built: packaged against the deployed backend, no bundled secrets (2026-11-24)                                            |
+| Packaging as `.ehpk`                                                     | Built: packaged against the deployed backend, no bundled secrets (2026-11-24, rebuilt 2026-11-27 with the spoken odds)   |
 
 Still not verified live: speech from a real microphone, and everything on real G2 glasses. The Worker runs on Cloudflare; market data must come from `api-gcp.binance.com` there (#88).
 
