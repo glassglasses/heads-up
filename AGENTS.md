@@ -13,6 +13,8 @@ pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build
 
 Expected: every step exits 0; `pnpm test` reports 64 detector, 378 plugin and 248 worker tests. Only `pnpm install` needs the network: every test mocks its upstream APIs, and the suite passes with outbound network denied.
 
+Dated outputs of these checks on clean clones, of an end-to-end run and of live backend requests: `docs/evidence/README.md`.
+
 Needs more than a checkout:
 
 - `pnpm --filter @heads-up/plugin e2e`: the Even Hub simulator running with its automation port, plus a local Worker (README, Setup).

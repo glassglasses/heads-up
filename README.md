@@ -78,6 +78,8 @@ Design, research and every deviation from the design: [`plan.md`](plan.md) (sect
 | End-to-end simulator run (`pnpm --filter @heads-up/plugin e2e`)                                     | 14/14 steps pass with live Binance prices and Polymarket data |
 | Tests                                                                                               | 690 (detector 64, worker 248, plugin 378), CI on every PR     |
 
+Dated outputs behind these figures and behind a live run are in [`docs/evidence/`](docs/evidence/README.md).
+
 The sentences were written by us, not transcribed from real speech, so precision on live transcripts will be lower. With `?debug=1`, the plugin logs p50 and p90 every 30 s for five stages: audio sent to interim transcript, audio sent to final transcript, transcript to card, card to price, card to explanation. Audio-to-transcript times are matched from Deepgram's `start` and `duration` against the audio actually sent. One simulator run of `pnpm --filter @heads-up/plugin e2e` (scripted input, local Worker, 3 cards) logged card to price p50 1,118 ms and p90 1,119 ms: too few samples to be more than an order of magnitude. The speech-to-text stages need the Deepgram key.
 
 ## Setup
