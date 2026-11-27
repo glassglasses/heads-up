@@ -35,7 +35,7 @@ Read and write: the read is automatic (zero taps), the write is two taps with an
 
 Live checks against the deployed Cloudflare Worker on 2026-11-24 covered Binance market data (prices, 24h change and candles), Polymarket odds, Binance Spot Testnet MARKET fills followed by a position read, the explanation line citing a real headline (Finnhub + Claude), and Telegram shares and price alerts posted to a group. Of the public Binance market data hosts probed from the Worker in Cloudflare's CDG location, only `api-gcp.binance.com` returned HTTP 200. The `.ehpk` is packaged against that deployment.
 
-Spoken Polymarket odds ("odds on PSG") were added on 2026-11-27 and checked with a local Worker against the live Polymarket API and in the simulator with scripted input; the deployed Worker and the `.ehpk` have to be rebuilt to include them.
+Spoken Polymarket odds ("odds on PSG") were added on 2026-11-27 and checked with a local Worker against the live Polymarket API and in the simulator with scripted input. The Worker was redeployed and the `.ehpk` repackaged with them the same day, and the deployed `POST /odds` answered a live query (the next PSG match with its three outcome probabilities).
 
 A temporary Deepgram token opened a real streaming session with silence as input. Speech recognition from a real microphone still needs a test.
 
