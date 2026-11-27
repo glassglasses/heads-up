@@ -25,15 +25,17 @@ Active crypto and stock traders who want to stay in the conversation and still c
 1. The G2 microphone streams to Deepgram through a short-lived token from our backend.
 2. A local detector recognizes 100 crypto assets and 27 tokenized US stocks listed on Binance by their spoken names, and ignores ordinary words like "link" or "apple" unless a finance word is nearby (97.0% precision, 91.4% recall on 60 annotated sentences).
 3. A framed card shows the Binance price and 24h change next to 24 hourly candles (rising filled, falling hollow on the one-colour display), then one line on why it moved, written by Claude Haiku 5.5 from recent headlines and required to cite one of them. If the testnet account holds the asset, the card adds the PnL.
-4. The card also shows the live Polymarket market about the asset, read-only (Polymarket's testnet, the NEX Sandbox on Polygon Amoy, needs approved access), e.g. "Polymarket 11%: Will Solana dip to $40 by December 31, 2026?".
+4. The card also shows the live Polymarket market about the asset, read-only (Polymarket's testnet, the NEX Sandbox on Polygon Amoy, needs approved access), e.g. "Polymarket 11%: Will Solana dip to $40 by December 31, 2026?". Saying "odds on PSG" asks Polymarket directly: the glasses show the next match with the probability of each outcome and a one-week candle chart, or the most traded open market on the subject.
 5. Tap, confirm, and a MARKET order is placed on Binance Spot Testnet ($25, $50 or $100, set on the phone). Lost responses are polled, never blindly resent. A phone setting switches the venue to a long on Hyperliquid testnet perps instead (crypto only) (immediate-or-cancel buy at most 5% above the mid, $500 exposure cap).
 6. From the phone, a recent card can be shared to a Telegram group with its Binance price, or watched with a price alert that fires once on a 3% move either way from the price when it was set: when it fires, the glasses show it and the bot posts it to the group. The backend writes every message itself from Binance numbers, so the public app key cannot make the bot post free text.
 
-Read and write: the read is automatic (zero taps), the write is two taps with an amount chosen once on the phone. Privacy: a first-launch notice that the microphone also hears the people around you (nothing is sent before it is accepted), on-demand listening mode, visible microphone state, no audio stored.
+Read and write: the read is automatic (zero taps), the write is two taps with an amount chosen once on the phone. Privacy: a first-launch notice that the microphone also hears the people around you (nothing is sent before it is accepted), on-demand listening mode, visible microphone state, no audio stored. Besides the detected assets, only the few words after "odds on" reach the backend.
 
 ## Status
 
 Live checks against the deployed Cloudflare Worker on 2026-11-24 covered Binance market data (prices, 24h change and candles), Polymarket odds, Binance Spot Testnet MARKET fills followed by a position read, the explanation line citing a real headline (Finnhub + Claude), and Telegram shares and price alerts posted to a group. Of the public Binance market data hosts probed from the Worker in Cloudflare's CDG location, only `api-gcp.binance.com` returned HTTP 200. The `.ehpk` is packaged against that deployment.
+
+Spoken Polymarket odds ("odds on PSG") were added on 2026-11-27 and checked with a local Worker against the live Polymarket API and in the simulator with scripted input; the deployed Worker and the `.ehpk` have to be rebuilt to include them.
 
 A temporary Deepgram token opened a real streaming session with silence as input. Speech recognition from a real microphone still needs a test.
 

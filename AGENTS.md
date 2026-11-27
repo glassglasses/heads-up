@@ -11,7 +11,7 @@ pnpm install --frozen-lockfile
 pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build
 ```
 
-Expected: every step exits 0; `pnpm test` reports 64 detector, 313 plugin and 209 worker tests. Only `pnpm install` needs the network: every test mocks its upstream APIs, and the suite passes with outbound network denied.
+Expected: every step exits 0; `pnpm test` reports 64 detector, 367 plugin and 247 worker tests. Only `pnpm install` needs the network: every test mocks its upstream APIs, and the suite passes with outbound network denied.
 
 Needs more than a checkout:
 
@@ -30,6 +30,7 @@ Needs more than a checkout:
 | The bot only posts messages the Worker writes                                  | `worker/src/routes/share.ts`                                     | `share.test.ts`                                |
 | Ambiguous words need a finance word nearby                                     | `packages/detector/src/matcher.ts`                               | `test/traps.test.ts`, `test/precision.test.ts` |
 | No token, connection or microphone before the listening notice is accepted     | `plugin/src/app/heads-up.ts`, `plugin/src/config.ts`             | `heads-up.test.ts`, `config.test.ts`           |
+| Only the few words after "odds on" leave the phone as text, never for an asset | `plugin/src/odds/subject.ts`, `plugin/src/app/heads-up.ts`       | `subject.test.ts`, `heads-up.test.ts`          |
 
 ## Rules
 

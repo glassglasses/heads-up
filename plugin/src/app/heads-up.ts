@@ -3,6 +3,7 @@ import { formatAlert } from '../alerts/format.ts';
 import type { AlertHit } from '../alerts/watcher.ts';
 import type { Api } from '../api.ts';
 import {
+  CARD_VISIBLE_MS,
   createCardController,
   type Card,
   type CardController,
@@ -23,6 +24,8 @@ import type { ChartSink } from '../chart/glasses-chart.ts';
 import { DEFAULT_VENUE, ORDER_AMOUNTS, type Venue } from '../config.ts';
 import type { Gesture } from '../input.ts';
 import type { LatencyTracker } from '../latency.ts';
+import { formatMarketOdds, formatOddsMiss, type MarketOdds } from '../odds/format.ts';
+import { parseOddsAsk, subjectFrom } from '../odds/subject.ts';
 import { createOrderFlow, type OrderView } from '../order/flow.ts';
 import { formatOrder } from '../order/format.ts';
 import type { Screen } from '../screen.ts';
@@ -38,7 +41,7 @@ export interface HeadsUpDeps {
   stt: SttProvider;
   matcher: Matcher;
   api: Pick<Api, 'getQuote' | 'getWhy' | 'placeOrder' | 'pollOrder' | 'getPosition'> &
-    Partial<Pick<Api, 'getOdds'>>;
+    Partial<Pick<Api, 'getOdds' | 'searchOdds'>>;
   orderUsd: number;
   venue?: Venue;
   setMic(on: boolean): Promise<boolean>;
@@ -54,6 +57,8 @@ export interface HeadsUpDeps {
   onWarning?(error: Error): void;
   latency?: LatencyTracker;
   now?: () => number;
+  /** IANA zone for kick-off times; the device zone when omitted. */
+  timeZone?: string;
   timers?: CardTimers;
   newId?: () => string;
 }
@@ -74,6 +79,15 @@ export interface HeadsUp {
 }
 
 export const ALERT_SHOW_MS = 8_000;
+export const ODDS_SHOW_MS = CARD_VISIBLE_MS;
+export const ODDS_MISS_SHOW_MS = 4_000;
+/** How long an "odds on" said without its subject waits for the next segment. */
+export const ODDS_PENDING_MS = 5_000;
+
+type Overlay =
+  | { kind: 'alert'; hit: AlertHit }
+  | { kind: 'odds'; odds: MarketOdds }
+  | { kind: 'no-odds'; subject: string };
 
 const asError = (err: unknown) => (err instanceof Error ? err : new Error(String(err)));
 
@@ -103,13 +117,34 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
   let segmentAt: number | null = null;
   const timers = deps.timers ?? browserTimers;
   let orderView: OrderView | null = null;
-  let alertView: AlertHit | null = null;
-  let alertTimer: unknown = null;
-  const clearAlert = () => {
-    if (alertTimer !== null) timers.clearTimeout(alertTimer);
-    alertTimer = null;
-    alertView = null;
+  let overlay: Overlay | null = null;
+  let overlayTimer: unknown = null;
+  const clearOverlay = () => {
+    if (overlayTimer !== null) timers.clearTimeout(overlayTimer);
+    overlayTimer = null;
+    overlay = null;
   };
+  const overlayScreen = (shown: Overlay): Screen => {
+    if (shown.kind === 'alert') return formatAlert(shown.hit);
+    if (shown.kind === 'no-odds') return formatOddsMiss(shown.subject, listening);
+    return formatMarketOdds(shown.odds, {
+      listening,
+      ...(deps.timeZone ? { timeZone: deps.timeZone } : {}),
+    });
+  };
+  const showOverlay = (next: Overlay, ms: number) => {
+    clearOverlay();
+    overlay = next;
+    overlayTimer = timers.setTimeout(() => {
+      overlayTimer = null;
+      overlay = null;
+      render();
+    }, ms);
+    render();
+  };
+  const clock = deps.now ?? (() => Date.now());
+  let oddsPendingAt: number | null = null;
+  let oddsRequest = 0;
   let orderUsd = deps.orderUsd;
   let venue: Venue = deps.venue ?? DEFAULT_VENUE;
 
@@ -120,15 +155,15 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
       return;
     }
     if (orderView) {
-      // An order screen replaces the alert for good, so it cannot come back and eat a tap later.
-      clearAlert();
+      // An order screen replaces the overlay for good, so it cannot come back and eat a tap later.
+      clearOverlay();
       deps.chart?.show(null);
       deps.display.show(formatOrder(orderView));
       return;
     }
-    if (alertView) {
-      deps.chart?.show(null);
-      deps.display.show(formatAlert(alertView));
+    if (overlay) {
+      deps.chart?.show(overlay.kind === 'odds' ? (overlay.odds.chart?.candles ?? null) : null);
+      deps.display.show(overlayScreen(overlay));
       return;
     }
     const history = cards.history();
@@ -258,7 +293,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
     onChange: (card) => {
       if (stopped) return;
       if (card) {
-        clearAlert();
+        clearOverlay();
         deps.latency?.shown(card.id, segmentAt);
         cursor.reset();
         loadQuote(card);
@@ -305,6 +340,30 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
     }
   };
 
+  const spokenSubject = (text: string): string | null => {
+    const ask = parseOddsAsk(text);
+    const waiting = oddsPendingAt !== null && clock() - oddsPendingAt <= ODDS_PENDING_MS;
+    oddsPendingAt = ask?.kind === 'pending' ? clock() : null;
+    if (ask?.kind === 'subject') return ask.subject;
+    return ask === null && waiting ? subjectFrom(text) : null;
+  };
+
+  const askOdds = (text: string) => {
+    if (!deps.api.searchOdds) return;
+    const subject = spokenSubject(text);
+    // An asset's card already carries its Polymarket line.
+    if (subject === null || deps.matcher.match(subject).length > 0) return;
+    const request = ++oddsRequest;
+    deps.api
+      .searchOdds(subject)
+      .then((found) => {
+        if (stopped || request !== oddsRequest) return;
+        if (found) showOverlay({ kind: 'odds', odds: found }, ODDS_SHOW_MS);
+        else showOverlay({ kind: 'no-odds', subject }, ODDS_MISS_SHOW_MS);
+      })
+      .catch((err: unknown) => deps.onWarning?.(asError(err)));
+  };
+
   const onSegment = (segment: TranscriptSegment) => {
     if (stopped || !listening) return;
     deps.onTranscript?.(segment);
@@ -318,6 +377,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
       if (segment.isFinal) {
         previousInterim = new Set();
         offer(detections);
+        askOdds(segment.text);
         return;
       }
       const current = new Set(detections.map((d) => d.symbol));
@@ -425,7 +485,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
       if (stopped) return;
       const wasListening = listening;
       deps.chart?.show(null);
-      clearAlert();
+      clearOverlay();
       clearWindow();
       stopped = true;
       listening = false;
@@ -440,19 +500,12 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
     },
     showAlert(hit) {
       if (stopped) return;
-      clearAlert();
-      alertView = hit;
-      alertTimer = timers.setTimeout(() => {
-        alertTimer = null;
-        alertView = null;
-        render();
-      }, ALERT_SHOW_MS);
-      render();
+      showOverlay({ kind: 'alert', hit }, ALERT_SHOW_MS);
     },
     handleGesture(gesture) {
       if (stopped || awaitingNotice) return;
-      if (alertView && !orderView) {
-        clearAlert();
+      if (overlay && !orderView) {
+        clearOverlay();
         render();
         return;
       }

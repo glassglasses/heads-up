@@ -1,6 +1,7 @@
 import { isCandle, type Candle } from './chart/candles.ts';
 import type { Holding, Odds, QuoteView } from './cards/format.ts';
 import type { Venue } from './config.ts';
+import type { GameOutcome, MarketOdds, OddsChart } from './odds/format.ts';
 
 export interface OrderFill {
   pair: string;
@@ -47,6 +48,8 @@ export interface Api {
   getPosition(pair: string): Promise<Holding | null>;
   /** The live Polymarket market about the asset, read-only; `null` when none is in play. */
   getOdds(pair: string): Promise<Odds | null>;
+  /** The Polymarket answer to a spoken "odds on <subject>", read-only; `null` when nothing is open. */
+  searchOdds(subject: string): Promise<MarketOdds | null>;
   /** Posts the asset with its Binance price to the Telegram group set up on the backend. */
   share(pair: string): Promise<void>;
   /** Posts a triggered price alert; the backend checks the move against Binance. */
@@ -142,6 +145,49 @@ function candlesOf(raw: unknown): Candle[] | null {
     (c) => Array.isArray(c) && c.every((v) => typeof v === 'number') && isCandle(c as number[]),
   );
   return valid ? (raw as Candle[]) : null;
+}
+
+const MIN_OUTCOMES = 2;
+const MAX_OUTCOMES = 3;
+
+const isShare = (value: unknown): value is number =>
+  typeof value === 'number' && value >= 0 && value <= 1;
+
+function outcomesOf(raw: unknown): GameOutcome[] | null {
+  if (!Array.isArray(raw) || raw.length < MIN_OUTCOMES || raw.length > MAX_OUTCOMES) return null;
+  const outcomes: GameOutcome[] = [];
+  for (const entry of raw as ({ label?: unknown; p?: unknown } | null)[]) {
+    if (typeof entry?.label !== 'string' || !isShare(entry.p)) return null;
+    outcomes.push({ label: entry.label, p: entry.p });
+  }
+  return outcomes;
+}
+
+// A chart that does not parse is left out: the odds are still worth showing.
+function oddsChartOf(raw: unknown): { chart?: OddsChart } {
+  const chart = (typeof raw === 'object' ? raw : null) as Record<string, unknown> | null;
+  const candles = candlesOf(chart?.candles);
+  const { label, hours } = chart ?? {};
+  if (typeof label !== 'string' || typeof hours !== 'number' || !(hours > 0) || !candles) return {};
+  return { chart: { label, candles, hours } };
+}
+
+function marketOddsOf(raw: unknown): MarketOdds | null {
+  const odds = (typeof raw === 'object' ? raw : null) as Record<string, unknown> | null;
+  const chart = oddsChartOf(odds?.chart);
+  if (odds?.kind === 'market' && typeof odds.question === 'string' && isShare(odds.yes)) {
+    return { kind: 'market', question: odds.question, yes: odds.yes, ...chart };
+  }
+  const outcomes = outcomesOf(odds?.outcomes);
+  if (
+    odds?.kind === 'game' &&
+    typeof odds.title === 'string' &&
+    typeof odds.startsAt === 'string' &&
+    outcomes
+  ) {
+    return { kind: 'game', title: odds.title, startsAt: odds.startsAt, outcomes, ...chart };
+  }
+  return null;
 }
 
 export function createApi(options: ApiOptions): Api {
@@ -247,6 +293,13 @@ export function createApi(options: ApiOptions): Api {
         throw new Error('/odds/' + pair + ' returned invalid odds');
       }
       return { question, yes };
+    },
+    async searchOdds(subject) {
+      const body = await request('/odds', { method: 'POST', body: JSON.stringify({ q: subject }) });
+      if (body.odds === null) return null;
+      const odds = marketOddsOf(body.odds);
+      if (!odds) throw new Error('/odds returned invalid odds');
+      return odds;
     },
     async share(pair) {
       try {

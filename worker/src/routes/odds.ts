@@ -7,8 +7,8 @@ import { createTtlCache } from '../lib/ttl-cache';
 export const POLYMARKET_SEARCH_URL = 'https://gamma-api.polymarket.com/public-search';
 export const ODDS_TTL_MS = 60_000;
 const ODDS_CACHE_SIZE = 256;
-const UPSTREAM_TIMEOUT_MS = 5_000;
-const EVENTS_PER_SEARCH = 10;
+export const UPSTREAM_TIMEOUT_MS = 5_000;
+export const EVENTS_PER_SEARCH = 10;
 // Near-certain markets say nothing; keep the ones still in play.
 export const MIN_YES = 0.05;
 export const MAX_YES = 0.95;
@@ -32,9 +32,10 @@ interface GammaMarket {
   active?: unknown;
   endDate?: unknown;
   slug?: unknown;
+  clobTokenIds?: unknown;
 }
 
-function parseList(raw: unknown): unknown[] | null {
+export function parseList(raw: unknown): unknown[] | null {
   if (typeof raw !== 'string') return null;
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -61,28 +62,49 @@ function mentions(question: string, asset: LexiconAsset): boolean {
   return (safeAliases.get(asset.pair) ?? []).some((alias) => alias.test(text));
 }
 
-interface Candidate extends Odds {
+export interface PickedMarket extends Odds {
+  /** CLOB token of "Yes", the key of its price history; null when Gamma gives none. */
+  token: string | null;
+}
+
+interface Candidate extends PickedMarket {
   volume: number;
 }
 
-function candidateOf(market: GammaMarket, asset: LexiconAsset, now: number): Candidate | null {
+function candidateOf(
+  market: GammaMarket,
+  matches: (question: string) => boolean,
+  now: number,
+): Candidate | null {
   const { question, endDate, slug } = market;
   if (market.closed !== false || market.active !== true) return null;
   if (typeof question !== 'string' || typeof endDate !== 'string' || typeof slug !== 'string') {
     return null;
   }
-  if (!(Date.parse(endDate) > now) || !mentions(question, asset)) return null;
+  if (!(Date.parse(endDate) > now) || !matches(question)) return null;
   const outcomes = parseList(market.outcomes);
   const prices = parseList(market.outcomePrices);
   if (outcomes?.[0] !== 'Yes' || outcomes[1] !== 'No' || !prices) return null;
   const yes = Number(prices[0]);
   if (!Number.isFinite(yes) || yes < MIN_YES || yes > MAX_YES) return null;
   const volume = typeof market.volumeNum === 'number' ? market.volumeNum : 0;
-  return { question, yes, endDate, url: `https://polymarket.com/market/${slug}`, volume };
+  const token = parseList(market.clobTokenIds)?.[0];
+  return {
+    question,
+    yes,
+    endDate,
+    url: `https://polymarket.com/market/${slug}`,
+    token: typeof token === 'string' ? token : null,
+    volume,
+  };
 }
 
-/** The open yes/no market about the asset that has traded the most and is still undecided. */
-export function pickMarket(body: unknown, asset: LexiconAsset, now: number): Odds | null {
+/** The open yes/no market with a matching question that has traded the most and is still undecided. */
+export function pickMarketWhere(
+  body: unknown,
+  matches: (question: string) => boolean,
+  now: number,
+): PickedMarket | null {
   const events = (body as { events?: unknown } | null)?.events;
   if (!Array.isArray(events)) return null;
   let best: Candidate | null = null;
@@ -90,12 +112,26 @@ export function pickMarket(body: unknown, asset: LexiconAsset, now: number): Odd
     const markets = (event as { markets?: unknown } | null)?.markets;
     if (!Array.isArray(markets)) continue;
     for (const market of markets) {
-      const candidate = candidateOf(market as GammaMarket, asset, now);
+      const candidate = candidateOf(market as GammaMarket, matches, now);
       if (candidate && (!best || candidate.volume > best.volume)) best = candidate;
     }
   }
   if (!best) return null;
-  return { question: best.question, yes: best.yes, endDate: best.endDate, url: best.url };
+  const { question, yes, endDate, url, token } = best;
+  return { question, yes, endDate, url, token };
+}
+
+/** The open yes/no market about the asset that has traded the most and is still undecided. */
+export function pickMarket(body: unknown, asset: LexiconAsset, now: number): Odds | null {
+  const picked = pickMarketWhere(body, (question) => mentions(question, asset), now);
+  return (
+    picked && {
+      question: picked.question,
+      yes: picked.yes,
+      endDate: picked.endDate,
+      url: picked.url,
+    }
+  );
 }
 
 export function oddsRoute(options: { fetch: typeof fetch; now: () => number }) {

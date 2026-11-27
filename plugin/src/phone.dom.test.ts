@@ -131,6 +131,14 @@ describe('mountPhoneScreen listening notice', () => {
     expect(notice().textContent).toContain('people you are talking with');
   });
 
+  it('says which spoken words reach the backend', () => {
+    expect(notice().textContent).toContain('the few words you say after "odds on"');
+  });
+
+  it('explains the spoken odds query next to the gestures', () => {
+    expect(root.querySelector('.gestures')?.textContent).toContain('Say "odds on PSG"');
+  });
+
   it('shows the notice and waits for the wearer', async () => {
     let allowed = false;
     void phone.confirmListening().then(() => (allowed = true));

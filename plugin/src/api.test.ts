@@ -76,6 +76,86 @@ describe('createApi', () => {
     await expect(bad.api.getOdds('BTCUSDT')).rejects.toThrow('invalid odds');
   });
 
+  it('asks the backend for the odds on a spoken subject', async () => {
+    const game = {
+      kind: 'game',
+      title: 'Paris Saint-Germain FC vs. FC Lorient',
+      startsAt: '2026-11-28T19:45:00.000Z',
+      outcomes: [
+        { label: 'Paris Saint-Germain FC', p: 0.815 },
+        { label: 'Draw', p: 0.125 },
+        { label: 'FC Lorient', p: 0.065 },
+      ],
+      chart: {
+        label: 'Paris Saint-Germain FC',
+        hours: 168,
+        candles: [
+          [0.8, 0.82, 0.79, 0.81],
+          [0.81, 0.82, 0.8, 0.815],
+        ],
+      },
+    };
+    const found = apiWith(Response.json({ odds: { ...game, url: 'https://polymarket.com/e' } }));
+    const market = apiWith(
+      Response.json({ odds: { kind: 'market', question: 'Fed hike?', yes: 0.9, endDate: 'x' } }),
+    );
+    const none = apiWith(Response.json({ odds: null }));
+    expect([
+      await found.api.searchOdds('paris saint germain'),
+      await market.api.searchOdds('fed'),
+      await none.api.searchOdds('zzzz'),
+      found.fetcher.mock.calls[0]?.[0],
+      found.fetcher.mock.calls[0]?.[1]?.body,
+    ]).toEqual([
+      game,
+      { kind: 'market', question: 'Fed hike?', yes: 0.9 },
+      null,
+      'https://w.example/odds',
+      '{"q":"paris saint germain"}',
+    ]);
+  });
+
+  it.each([
+    { label: 'Yes', hours: 168, candles: [[0.5, 0.4, 0.6, 0.5]] },
+    {
+      label: 'Yes',
+      hours: 0,
+      candles: [
+        [0.5, 0.6, 0.4, 0.5],
+        [0.5, 0.6, 0.4, 0.5],
+      ],
+    },
+    'chart',
+  ])('keeps the odds and drops the unreadable chart %j', async (chart) => {
+    const { api } = apiWith(
+      Response.json({ odds: { kind: 'market', question: 'Fed hike?', yes: 0.9, chart } }),
+    );
+    await expect(api.searchOdds('fed')).resolves.toEqual({
+      kind: 'market',
+      question: 'Fed hike?',
+      yes: 0.9,
+    });
+  });
+
+  it.each([
+    { kind: 'game', title: 'A vs. B', startsAt: 'x', outcomes: [{ label: 'A', p: 0.5 }] },
+    {
+      kind: 'game',
+      title: 'A vs. B',
+      startsAt: 'x',
+      outcomes: [
+        { label: 'A', p: 2 },
+        { label: 'B', p: 0 },
+      ],
+    },
+    { kind: 'market', question: 'q', yes: 3 },
+    { kind: 'other' },
+    'text',
+  ])('rejects the invalid spoken odds %j', async (odds) => {
+    const { api } = apiWith(Response.json({ odds }));
+    await expect(api.searchOdds('psg')).rejects.toThrow('invalid odds');
+  });
+
   it('posts an alert with its start price and explains a refused move', async () => {
     const ok = apiWith(Response.json({ shared: true }));
     await ok.api.shareAlert('SOLUSDT', 100);
