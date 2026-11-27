@@ -7,7 +7,7 @@ const POLL_MS = 300;
 const REQUEST_TIMEOUT_MS = 5_000;
 const STEP_TIMEOUT_MS = 20_000;
 const TRAP_SETTLE_MS = 4_000;
-const LINE = { solana: 1, nvidia: 2, hyperliquid: 3, trap: 4 } as const;
+const LINE = { solana: 1, nvidia: 2, hyperliquid: 3, trap: 4, odds: 5 } as const;
 
 interface ConsoleEntry {
   id: number;
@@ -100,6 +100,11 @@ async function main() {
     throw new Error('the trap sentence about a link produced a LINK card');
   }
   console.log('ok - no card for "send me the link to the slides"');
+  at = await waitFor('odds question said', at, marker(LINE.odds));
+  // What Polymarket lists changes every day: a match, a market or "no open market" all count.
+  await waitFor('Polymarket answer on the glasses', at, (e) => {
+    return screenOf(e)?.startsWith('Polymarket') === true;
+  });
 }
 
 main().catch((err: unknown) => {

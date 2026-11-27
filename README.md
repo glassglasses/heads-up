@@ -71,12 +71,12 @@ Design, research and every deviation from the design: [`plan.md`](plan.md) (sect
 
 ## Measured
 
-| What                                                                                                | Result                                                    |
-| --------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| Detector on 60 annotated sentences (30 with assets, 30 everyday sentences built on ambiguous words) | 97.0% precision, 91.4% recall                             |
-| Detector speed                                                                                      | well under 5 ms per transcript fragment                   |
-| End-to-end simulator run (`pnpm --filter @heads-up/plugin e2e`)                                     | 12/12 steps pass with live Binance prices                 |
-| Tests                                                                                               | 689 (detector 64, worker 248, plugin 377), CI on every PR |
+| What                                                                                                | Result                                                        |
+| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Detector on 60 annotated sentences (30 with assets, 30 everyday sentences built on ambiguous words) | 97.0% precision, 91.4% recall                                 |
+| Detector speed                                                                                      | well under 5 ms per transcript fragment                       |
+| End-to-end simulator run (`pnpm --filter @heads-up/plugin e2e`)                                     | 14/14 steps pass with live Binance prices and Polymarket data |
+| Tests                                                                                               | 690 (detector 64, worker 248, plugin 378), CI on every PR     |
 
 The sentences were written by us, not transcribed from real speech, so precision on live transcripts will be lower. With `?debug=1`, the plugin logs p50 and p90 every 30 s for five stages: audio sent to interim transcript, audio sent to final transcript, transcript to card, card to price, card to explanation. Audio-to-transcript times are matched from Deepgram's `start` and `duration` against the audio actually sent. One simulator run of `pnpm --filter @heads-up/plugin e2e` (scripted input, local Worker, 3 cards) logged card to price p50 1,118 ms and p90 1,119 ms: too few samples to be more than an order of magnitude. The speech-to-text stages need the Deepgram key.
 
@@ -112,7 +112,7 @@ pnpm --filter @heads-up/plugin dev
 pnpm --filter @heads-up/plugin exec evenhub-simulator 'http://localhost:5173/?demo=1&debug=1' --automation-port 9898
 ```
 
-Tap once on the idle screen to start the scripted conversation; type sentences on the phone panel to try your own. With a Deepgram key, set `VITE_STT_MODE=deepgram` to use the microphone.
+Tap once on the idle screen to start the scripted conversation, which ends on "what are the odds on PSG"; type sentences on the phone panel to try your own. With a Deepgram key, set `VITE_STT_MODE=deepgram` to use the microphone.
 
 End-to-end check (simulator running as above): `pnpm --filter @heads-up/plugin e2e`. Keep the simulator window visible: with the window hidden, the scripted conversation stopped after its first line and resumed as soon as the window was brought to the front, which we attribute to macOS suspending the WebView's timers (observed, not confirmed by a timer probe).
 

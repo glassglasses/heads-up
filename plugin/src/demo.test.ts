@@ -1,6 +1,7 @@
 import { createMatcher, lexicon } from '@heads-up/detector';
 import { describe, expect, it } from 'vitest';
 import { DEMO_SCRIPT, demoRequested, playDemo } from './demo.ts';
+import { parseOddsAsk } from './odds/subject.ts';
 
 describe('playDemo', () => {
   it('schedules every line at its cumulative offset', () => {
@@ -25,6 +26,13 @@ describe('playDemo', () => {
     const matcher = createMatcher([...lexicon]);
     const found = DEMO_SCRIPT.flatMap((line) => matcher.match(line.text).map((d) => d.symbol));
     expect(found).toEqual(['SOL', 'NVDA', 'HYPE']);
+  });
+
+  it('ends on a question about the odds on PSG', () => {
+    expect(parseOddsAsk(DEMO_SCRIPT.at(-1)?.text ?? '')).toEqual({
+      kind: 'subject',
+      subject: 'psg',
+    });
   });
 });
 

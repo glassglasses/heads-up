@@ -11,6 +11,7 @@ export const DEMO_SCRIPT: readonly DemoLine[] = [
   { afterMs: 13_000, text: 'yeah and Nvidia earnings are coming up too' },
   { afterMs: 13_000, text: 'did you see what Hyperliquid did this morning' },
   { afterMs: 13_000, text: 'can you send me the link to the slides later' },
+  { afterMs: 6_000, text: 'what are the odds on PSG' },
 ];
 
 export interface PlayOptions {
