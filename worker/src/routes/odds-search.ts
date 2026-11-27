@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
+import { candlesOf, type PriceSeries } from '../lib/price-candles';
 import { createTtlCache } from '../lib/ttl-cache';
 import {
   EVENTS_PER_SEARCH,
@@ -17,10 +18,11 @@ export const POLYMARKET_TEAMS_URL = 'https://gamma-api.polymarket.com/teams';
 export const POLYMARKET_HISTORY_URL = 'https://clob.polymarket.com/prices-history';
 export const HISTORY_INTERVAL = '1w';
 const HISTORY_FIDELITY_MINUTES = 60;
-export const CHART_CANDLES = 24;
 export const MAX_SUBJECT_CHARS = 48;
 export const MAX_SUBJECT_WORDS = 5;
 const MIN_SUBJECT_CHARS = 2;
+// The team list and the chart are extras: they must not use up the plugin's request timeout.
+const EXTRA_TIMEOUT_MS = 2_000;
 // Match events are titled with full club names, so "psg" alone finds no match.
 const MAX_ABBREVIATION_CHARS = 4;
 // A match stays the next one while it is being played.
@@ -31,16 +33,6 @@ const MAX_OUTCOMES = 3;
 const SEARCH_CACHE_SIZE = 256;
 const DRAW = 'Draw';
 const YES = 'Yes';
-const SECONDS_PER_HOUR = 3_600;
-
-/** Open, high, low, close of a probability, 0..1. */
-export type Candle = [number, number, number, number];
-
-export interface PriceSeries {
-  candles: Candle[];
-  /** Time the candles cover, in hours: a young market has less than the week asked for. */
-  hours: number;
-}
 
 export interface OddsChart extends PriceSeries {
   /** The outcome the candles follow. */
@@ -172,36 +164,6 @@ function pickFixture(body: unknown, subject: string, now: number): Fixture | nul
   return next ?? null;
 }
 
-/** Evenly spaced candles over the history; a stretch without a trade stays flat at the last price. */
-export function candlesOf(history: unknown, count: number = CHART_CANDLES): PriceSeries | null {
-  if (!Array.isArray(history)) return null;
-  const points = (history as ({ t?: unknown; p?: unknown } | null)[])
-    .filter(
-      (point): point is { t: number; p: number } =>
-        typeof point?.t === 'number' && typeof point.p === 'number' && point.p > 0 && point.p <= 1,
-    )
-    .sort((a, b) => a.t - b.t);
-  const first = points[0];
-  const last = points.at(-1);
-  if (!first || !last || last.t <= first.t) return null;
-  const span = (last.t - first.t) / count;
-  const candles: Candle[] = [];
-  let previous = first.p;
-  let next = 0;
-  for (let bucket = 1; bucket <= count; bucket++) {
-    const end = bucket === count ? Infinity : first.t + span * bucket;
-    const prices: number[] = [];
-    for (let point = points[next]; point && point.t < end; point = points[++next]) {
-      prices.push(point.p);
-    }
-    const open = prices[0] ?? previous;
-    const close = prices.at(-1) ?? previous;
-    candles.push([open, Math.max(open, ...prices), Math.min(open, ...prices), close]);
-    previous = close;
-  }
-  return { candles, hours: (last.t - first.t) / SECONDS_PER_HOUR };
-}
-
 async function chartOf(
   fetcher: typeof fetch,
   label: string,
@@ -215,7 +177,7 @@ async function chartOf(
   });
   try {
     const res = await fetcher(`${POLYMARKET_HISTORY_URL}?${query.toString()}`, {
-      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      signal: AbortSignal.timeout(EXTRA_TIMEOUT_MS),
     });
     if (!res.ok) return {};
     const series = candlesOf(((await res.json()) as { history?: unknown } | null)?.history);
@@ -228,8 +190,9 @@ async function chartOf(
 
 async function teamName(fetcher: typeof fetch, abbreviation: string): Promise<string | null> {
   try {
-    const res = await fetcher(`${POLYMARKET_TEAMS_URL}?abbreviation=${abbreviation}`, {
-      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+    const query = new URLSearchParams({ abbreviation });
+    const res = await fetcher(`${POLYMARKET_TEAMS_URL}?${query.toString()}`, {
+      signal: AbortSignal.timeout(EXTRA_TIMEOUT_MS),
     });
     if (!res.ok) return null;
     const rows: unknown = await res.json();
@@ -285,7 +248,11 @@ async function findOdds(
   const abbreviated = !subject.includes(' ') && subject.length <= MAX_ABBREVIATION_CHARS;
   const club = normalizeSubject((abbreviated ? await teamName(fetcher, subject) : null) ?? '');
   if (club !== '' && club !== subject) {
-    const fixture = pickFixture(await search(fetcher, club), club, now());
+    const byClub = await search(fetcher, club).catch((err: unknown) => {
+      console.error('polymarket club search error', err instanceof Error ? err.name : 'unknown');
+      return null;
+    });
+    const fixture = pickFixture(byClub, club, now());
     if (fixture) return gameOdds(fetcher, fixture, club);
   }
   const body = await search(fetcher, subject);

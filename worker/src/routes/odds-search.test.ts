@@ -2,13 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app';
 import type { Env } from '../env';
 import { ODDS_TTL_MS, POLYMARKET_SEARCH_URL } from './odds';
-import {
-  CHART_CANDLES,
-  IN_PLAY_MS,
-  POLYMARKET_HISTORY_URL,
-  POLYMARKET_TEAMS_URL,
-  candlesOf,
-} from './odds-search';
+import { CHART_CANDLES } from '../lib/price-candles';
+import { IN_PLAY_MS, POLYMARKET_HISTORY_URL, POLYMARKET_TEAMS_URL } from './odds-search';
 
 const env: Env = { APP_KEY: 'secret' };
 const post = (body: unknown) => ({
@@ -217,6 +212,21 @@ describe('POST /odds', () => {
     ]);
   });
 
+  it('searches the subject itself when the search by club name fails', async () => {
+    fetcher.mockImplementation((input) => {
+      const url = new URL(String(input));
+      if (String(input).startsWith(POLYMARKET_TEAMS_URL)) {
+        return Promise.resolve(Response.json([{ name: 'Paris Saint-Germain' }]));
+      }
+      return Promise.resolve(
+        url.searchParams.get('q') === 'psg'
+          ? Response.json({ events: [game('PSG vs. Nice', '2026-11-28 19:45:00+00', 10)] })
+          : new Response('', { status: 500 }),
+      );
+    });
+    expect(await titleOf('psg')).toBe('PSG vs. Nice');
+  });
+
   it('falls back to the most traded open market that mentions the subject', async () => {
     respond({
       events: [
@@ -363,65 +373,5 @@ describe('POST /odds', () => {
   it('tolerates a malformed search body', async () => {
     respond({ events: [{ title: 'Paris Saint-Germain FC vs. X', markets: [{ outcomes: 'x' }] }] });
     expect((await get()).body).toEqual({ odds: null });
-  });
-});
-
-describe('candlesOf', () => {
-  const history = [
-    { t: 40, p: 0.65 },
-    { t: 0, p: 0.5 },
-    { t: 10, p: 0.6 },
-    { t: 20, p: 0.4 },
-    { t: 30, p: 0.7 },
-  ];
-
-  it('splits the history into equal spans of open, high, low and close', () => {
-    expect(candlesOf(history, 2)?.candles).toEqual([
-      [0.5, 0.6, 0.5, 0.6],
-      [0.4, 0.7, 0.4, 0.65],
-    ]);
-  });
-
-  it('keeps a span without a trade flat at the last price', () => {
-    const gap = [
-      { t: 0, p: 0.5 },
-      { t: 1, p: 0.55 },
-      { t: 90, p: 0.7 },
-    ];
-    expect(candlesOf(gap, 3)?.candles).toEqual([
-      [0.5, 0.55, 0.5, 0.55],
-      [0.55, 0.55, 0.55, 0.55],
-      [0.7, 0.7, 0.7, 0.7],
-    ]);
-  });
-
-  it('says how many hours the candles cover', () => {
-    const twoDays = [
-      { t: 1_000, p: 0.5 },
-      { t: 1_000 + 48 * 3_600, p: 0.6 },
-    ];
-    expect(candlesOf(twoDays)?.hours).toBe(48);
-  });
-
-  it.each([
-    ['nothing', undefined],
-    ['one point', [{ t: 0, p: 0.5 }]],
-    [
-      'prices outside 0..1',
-      [
-        { t: 0, p: 0 },
-        { t: 10, p: 1.2 },
-        { t: 20, p: 0.5 },
-      ],
-    ],
-    [
-      'points at one instant',
-      [
-        { t: 5, p: 0.5 },
-        { t: 5, p: 0.6 },
-      ],
-    ],
-  ])('gives no candles for %s', (_case, points) => {
-    expect(candlesOf(points)).toBeNull();
   });
 });

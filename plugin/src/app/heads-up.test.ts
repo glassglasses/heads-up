@@ -294,6 +294,49 @@ describe('createHeadsUp spoken odds', () => {
     expect(searchOdds).not.toHaveBeenCalled();
   });
 
+  it('does not take another question for the subject of a pending one', async () => {
+    const searchOdds = vi.fn<Search>(() => Promise.resolve(psgMatch));
+    const { app, stt } = oddsApp(searchOdds);
+    await app.start();
+    stt.say('What are the odds on');
+    stt.say('what are the odds on it');
+    stt.say('really');
+    await settle();
+    expect(searchOdds).not.toHaveBeenCalled();
+  });
+
+  it('drops an answer that arrives after a newer card', async () => {
+    let release: (odds: MarketOdds) => void = () => {};
+    const slow = () => new Promise<MarketOdds | null>((resolve) => (release = resolve));
+    const { app, stt, screens } = oddsApp(slow);
+    await app.start();
+    stt.say('odds on PSG');
+    stt.say('solana');
+    await settle();
+    release(psgMatch);
+    await settle();
+    expect(screens.at(-1)).toContain('SOL  Solana');
+  });
+
+  it('drops an answer that arrives after a price alert', async () => {
+    let release: (odds: MarketOdds) => void = () => {};
+    const slow = () => new Promise<MarketOdds | null>((resolve) => (release = resolve));
+    const { app, stt, screens } = oddsApp(slow);
+    await app.start();
+    stt.say('odds on PSG');
+    app.showAlert({
+      pair: 'SOLUSDT',
+      symbol: 'SOL',
+      name: 'Solana',
+      base: 100,
+      price: 103.5,
+      movePercent: 3.5,
+    });
+    release(psgMatch);
+    await settle();
+    expect(screens.at(-1)).toContain('price alert');
+  });
+
   it('closes on a gesture or by itself, and gives way to a new card', async () => {
     const { app, stt, screens, pending } = oddsApp(() => Promise.resolve(psgMatch));
     await app.start();

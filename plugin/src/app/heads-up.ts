@@ -145,6 +145,10 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
   const clock = deps.now ?? (() => Date.now());
   let oddsPendingAt: number | null = null;
   let oddsRequest = 0;
+  // A card or an alert shown after the question must not be covered by a late answer.
+  const dropOddsAnswers = () => {
+    oddsRequest += 1;
+  };
   let orderUsd = deps.orderUsd;
   let venue: Venue = deps.venue ?? DEFAULT_VENUE;
 
@@ -294,6 +298,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
       if (stopped) return;
       if (card) {
         clearOverlay();
+        dropOddsAnswers();
         deps.latency?.shown(card.id, segmentAt);
         cursor.reset();
         loadQuote(card);
@@ -500,6 +505,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
     },
     showAlert(hit) {
       if (stopped) return;
+      dropOddsAnswers();
       showOverlay({ kind: 'alert', hit }, ALERT_SHOW_MS);
     },
     handleGesture(gesture) {

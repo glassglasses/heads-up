@@ -11,7 +11,7 @@ pnpm install --frozen-lockfile
 pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build
 ```
 
-Expected: every step exits 0; `pnpm test` reports 64 detector, 367 plugin and 247 worker tests. Only `pnpm install` needs the network: every test mocks its upstream APIs, and the suite passes with outbound network denied.
+Expected: every step exits 0; `pnpm test` reports 64 detector, 377 plugin and 248 worker tests. Only `pnpm install` needs the network: every test mocks its upstream APIs, and the suite passes with outbound network denied.
 
 Needs more than a checkout:
 
