@@ -1,0 +1,205 @@
+[14:00:19.356 UTC]
+    mic on
+    SOL  Solana
+    loading price...
+    
+    
+    tap: buy $50 (testnet)
+
+[14:00:19.373 UTC]
+    mic on
+    SOL  Solana
+    loading price...
+    
+    
+    Polymarket 8%: Will Solana dip to $40 by
+    December 31, 2026?
+    tap: buy $50 (testnet)
+
+[14:00:19.722 UTC]
+    mic on
+    SOL  Solana
+    73.41 USD
+    +3.09%  24h
+    
+    Polymarket 8%: Will Solana dip to $40 by
+    December 31, 2026?
+    tap: buy $50 (testnet)
+
+[14:00:19.892 UTC]
+    order   testnet
+    Buy $50 SOL
+    on Binance testnet?
+    
+    cancels by itself in 8 s
+    tap: confirm   swipe: amount   hold: cancel
+
+[14:00:20.012 UTC]
+    order   testnet
+    Buy $50 SOL
+    on Binance testnet?
+    
+    cancels by itself in 8 s
+    tap: confirm   swipe: amount   hold: cancel
+
+[14:00:20.197 UTC]
+    order   testnet
+    Buy $100 SOL
+    on Binance testnet?
+    
+    cancels by itself in 8 s
+    tap: confirm   swipe: amount   hold: cancel
+
+[14:00:20.499 UTC]
+    mic on
+    SOL  Solana
+    73.41 USD
+    +3.09%  24h
+    
+    Polymarket 8%: Will Solana dip to $40 by
+    December 31, 2026?
+    PnL +1.46 USD   held 0.36 SOL
+    tap: buy $50 (testnet)
+
+[14:00:20.590 UTC]
+    mic on
+    SOL  Solana
+    73.41 USD
+    +3.09%  24h
+    no clear catalyst
+    Polymarket 8%: Will Solana dip to $40 by
+    December 31, 2026?
+    PnL +1.46 USD   held 0.36 SOL
+    tap: buy $50 (testnet)
+
+[14:00:30.599 UTC]
+    mic on
+    Heads Up
+    
+    Listening for assets...
+    Say an asset name, e.g. "solana"
+
+[14:00:32.357 UTC]
+    mic on
+    NVDA  Nvidia
+    loading price...
+    
+    
+    tap: buy $50 (testnet)
+
+[14:00:32.577 UTC]
+    mic on
+    NVDA  Nvidia
+    loading price...
+    
+    
+    Polymarket 18%: Another NVIDIA board
+    member announced resignation or remov...
+    tap: buy $50 (testnet)
+
+[14:00:32.654 UTC]
+    mic on
+    NVDA  Nvidia
+    153.03 USD
+    +1.24%  24h
+    
+    Polymarket 18%: Another NVIDIA board
+    member announced resignation or remov...
+    tap: buy $50 (testnet)
+
+[14:00:32.660 UTC]
+    mic on
+    NVDA  Nvidia
+    153.03 USD
+    +1.24%  24h
+    
+    flat over 24h
+    Polymarket 18%: Another NVIDIA board
+    member announced resignation or remov...
+    tap: buy $50 (testnet)
+
+[14:00:32.953 UTC]
+    mic on
+    NVDA  Nvidia
+    153.03 USD
+    +1.24%  24h
+    
+    flat over 24h
+    Polymarket 18%: Another NVIDIA board
+    member announced resignation or remov...
+    tap: buy $50 (testnet)
+
+[14:00:42.457 UTC]
+    mic on
+    Heads Up
+    
+    Listening for assets...
+    Say an asset name, e.g. "solana"
+
+[14:00:45.360 UTC]
+    mic on
+    HYPE  Hyperliquid
+    loading price...
+    
+    
+    tap: buy $50 (testnet)
+
+[14:00:45.578 UTC]
+    mic on
+    HYPE  Hyperliquid
+    loading price...
+    
+    
+    Polymarket 10%: Will Hyperliquid reach
+    $100 by December 31, 2026?
+    tap: buy $50 (testnet)
+
+[14:00:45.660 UTC]
+    mic on
+    HYPE  Hyperliquid
+    66.13 USD
+    +7.81%  24h
+    
+    Polymarket 10%: Will Hyperliquid reach
+    $100 by December 31, 2026?
+    tap: buy $50 (testnet)
+
+[14:00:45.961 UTC]
+    mic on
+    HYPE  Hyperliquid
+    66.13 USD
+    +7.81%  24h
+    
+    no clear catalyst
+    Polymarket 10%: Will Hyperliquid reach
+    $100 by December 31, 2026?
+    tap: buy $50 (testnet)
+
+[14:00:46.135 UTC]
+    mic on
+    HYPE  Hyperliquid
+    66.13 USD
+    +7.81%  24h
+    
+    no clear catalyst
+    Polymarket 10%: Will Hyperliquid reach
+    $100 by December 31, 2026?
+    tap: buy $50 (testnet)
+
+[14:00:55.457 UTC]
+    mic on
+    Heads Up
+    
+    Listening for assets...
+    Say an asset name, e.g. "solana"
+
+[14:01:04.695 UTC]
+    Polymarket   mic on
+    Paris Saint-Germain
+    FC vs. FC Lorient
+    Sat 28 Nov, 20:45
+    Paris Saint-Germain FC  81.5%
+    Draw  12.5%
+    FC Lorient  6.5%
+    7d: Paris Saint-Germain FC +1 pts
+    tap: close

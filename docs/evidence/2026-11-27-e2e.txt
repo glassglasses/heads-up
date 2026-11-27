@@ -1,0 +1,16 @@
+$ node scripts/e2e.ts
+ok - demo started (needs ?demo=1&debug=1 and scripted mode)
+ok - Solana line said
+ok - Solana card with a price
+ok - testnet confirm for SOL
+ok - amount raised to $100 by a swipe
+ok - confirm cancelled by a long press, SOL card back
+ok - Nvidia line said
+ok - Nvidia card (tokenized stock)
+ok - Hyperliquid line said
+ok - Hyperliquid card
+ok - trap line said
+ok - no card for "send me the link to the slides"
+ok - odds question said
+ok - Polymarket answer on the glasses
+exit code: 0
