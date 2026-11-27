@@ -17,6 +17,12 @@ export function storedVenue(raw: string): Venue {
   return raw === 'hyperliquid' ? 'hyperliquid' : DEFAULT_VENUE;
 }
 
+export const LISTENING_NOTICE_ACCEPTED = '1';
+
+export function needsListeningNotice(sttMode: SttMode, stored: string): boolean {
+  return sttMode === 'deepgram' && stored !== LISTENING_NOTICE_ACCEPTED;
+}
+
 export function storedOrderUsd(raw: string, fallback: number): number {
   const value = Number(raw);
   return ORDER_AMOUNTS.includes(value) ? value : fallback;

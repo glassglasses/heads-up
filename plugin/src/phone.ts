@@ -31,6 +31,8 @@ export interface PhoneScreen {
   onAlert(handler: (card: PhoneCard, arm: boolean) => Promise<void>): void;
   /** Pairs that have an alert running. */
   setAlerts(pairs: readonly string[]): void;
+  /** Shows the listening notice and resolves once the wearer allows listening. */
+  confirmListening(): Promise<void>;
 }
 
 export interface PhoneOptions {
@@ -75,6 +77,9 @@ const STYLES = `
   h2 { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em;
     color: var(--muted); margin: 0 0 8px; }
   .box { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
+  .notice { display: grid; gap: 10px; border-color: var(--accent); }
+  .notice[hidden] { display: none; }
+  .notice h2, .notice p { margin: 0; }
   .transcript { min-height: 88px; white-space: pre-wrap; word-break: break-word; }
   .interim { color: var(--muted); }
   form { display: flex; gap: 8px; }
@@ -243,6 +248,27 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
   shareStatus.setAttribute('aria-live', 'polite');
   const transcript = el('div', { className: 'box transcript' }, [finalEl, interimEl]);
   transcript.setAttribute('aria-live', 'polite');
+  const allowListening = el('button', { type: 'button', textContent: 'Allow listening' });
+  const notice = el('section', { className: 'box notice', hidden: true }, [
+    el('h2', { textContent: 'Before Heads Up listens' }),
+    el('p', {
+      textContent:
+        'Heads Up streams what the glasses microphone hears to Deepgram, a speech-to-text ' +
+        'service, to recognize asset names. That includes the people you are talking with: ' +
+        'tell them before you start.',
+    }),
+    el('p', {
+      textContent:
+        'Heads Up stores no audio and no transcript, and its backend only receives the assets ' +
+        'it detects. Deepgram keeps the audio only for as long as it takes to process it.',
+    }),
+    el('p', {
+      textContent:
+        'The glasses show mic on or mic off. A long press stops listening, and On demand in ' +
+        'Settings listens for 10 s only when you ask.',
+    }),
+    allowListening,
+  ]);
   const setting = (label: string, control: HTMLSelectElement) =>
     el('div', { className: 'setting' }, [
       el('label', { htmlFor: control.id, textContent: label }),
@@ -263,6 +289,7 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
         ]),
         status,
       ]),
+      notice,
       section('Transcript', [transcript]),
       form,
       section('Recent cards', [historyList, emptyHistory, shareStatus]),
@@ -451,6 +478,19 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
     setAlerts(pairs) {
       alerted = new Set(pairs);
       for (const { pair, button } of alertButtons.values()) paintAlert(button, alerted.has(pair));
+    },
+    confirmListening() {
+      notice.hidden = false;
+      return new Promise((resolve) => {
+        allowListening.addEventListener(
+          'click',
+          () => {
+            notice.hidden = true;
+            resolve();
+          },
+          { once: true },
+        );
+      });
     },
   };
 }

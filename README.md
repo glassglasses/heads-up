@@ -57,8 +57,13 @@ Design, research and every deviation from the design: [`plan.md`](plan.md) (sect
 ## Privacy
 
 - Two listening modes, chosen on the phone: continuous, or on demand (long press opens a 10 s window).
-- `[mic]` / `[mic off]` on the glasses and a status on the phone show whether audio is being sent; the marker changes only once the microphone has actually switched.
-- Audio goes straight from the phone to Deepgram with model-improvement opt-out and is never stored by Heads Up. Transcripts stay in memory on the phone; the backend receives only the detected asset (symbol, name, trading pair) and its 24h change, plus order details when you confirm. It never receives audio or transcripts.
+- `mic on` / `mic off` on the glasses and a status on the phone show whether audio is being sent; the marker changes only once the microphone has actually switched.
+- The microphone also hears the people you are talking with. The first launch with the microphone shows a notice on the phone that says so and asks you to tell them. Until you accept it, Heads Up requests no speech-to-text token, opens no connection to Deepgram and leaves the microphone off, and the glasses only point to the phone.
+- Audio goes straight from the phone to Deepgram with model-improvement opt-out and is never stored by Heads Up. Deepgram's documentation says data from opted-out requests is retained only for the time needed to process the request ([Model Improvement Partnership Program](https://developers.deepgram.com/docs/the-deepgram-model-improvement-partnership-program)); it gives no period in days. Transcripts stay in memory on the phone; the backend receives only the detected asset (symbol, name, trading pair) and its 24h change, plus order details when you confirm. It never receives audio or transcripts.
+
+<img src="docs/screenshots/m6-listening-notice-phone.png" alt="First-launch listening notice on the phone" width="300">
+
+![The glasses while the listening notice waits on the phone](docs/screenshots/m6-listening-notice.png)
 
 ## Measured
 
@@ -67,7 +72,7 @@ Design, research and every deviation from the design: [`plan.md`](plan.md) (sect
 | Detector on 60 annotated sentences (30 with assets, 30 everyday sentences built on ambiguous words) | 97.0% precision, 91.4% recall                             |
 | Detector speed                                                                                      | well under 5 ms per transcript fragment                   |
 | End-to-end simulator run (`pnpm --filter @heads-up/plugin e2e`)                                     | 12/12 steps pass with live Binance prices                 |
-| Tests                                                                                               | 572 (detector 64, worker 209, plugin 299), CI on every PR |
+| Tests                                                                                               | 586 (detector 64, worker 209, plugin 313), CI on every PR |
 
 The sentences were written by us, not transcribed from real speech, so precision on live transcripts will be lower. With `?debug=1`, the plugin logs p50 and p90 every 30 s for five stages: audio sent to interim transcript, audio sent to final transcript, transcript to card, card to price, card to explanation. Audio-to-transcript times are matched from Deepgram's `start` and `duration` against the audio actually sent. One simulator run of `pnpm --filter @heads-up/plugin e2e` (scripted input, local Worker, 3 cards) logged card to price p50 1,118 ms and p90 1,119 ms: too few samples to be more than an order of magnitude. The speech-to-text stages need the Deepgram key.
 

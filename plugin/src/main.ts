@@ -6,7 +6,14 @@ import { ALERT_CHECK_MS, createAlertWatcher } from './alerts/watcher.ts';
 import { createGlassesChart } from './chart/glasses-chart.ts';
 import { CHART_HEIGHT, CHART_WIDTH, renderCandles } from './chart/render.ts';
 import { formatIdle } from './cards/format.ts';
-import { ORDER_AMOUNTS, readConfig, storedOrderUsd, storedVenue } from './config.ts';
+import {
+  LISTENING_NOTICE_ACCEPTED,
+  ORDER_AMOUNTS,
+  needsListeningNotice,
+  readConfig,
+  storedOrderUsd,
+  storedVenue,
+} from './config.ts';
 import { DEMO_MARKER_PREFIX, demoRequested, playDemo } from './demo.ts';
 import { createDisplay } from './display.ts';
 import { screenText, type Screen } from './screen.ts';
@@ -23,6 +30,7 @@ const ERROR_CHARS = 120;
 const MODE_KEY = 'listeningMode';
 const AMOUNT_KEY = 'orderUsd';
 const VENUE_KEY = 'venue';
+const NOTICE_KEY = 'listeningNotice';
 const DISPLAY_LOG_PREFIX = '[heads-up display] ';
 const LATENCY_LOG_PREFIX = '[heads-up latency] ';
 const LATENCY_LOG_MS = 30_000;
@@ -76,11 +84,19 @@ async function main() {
       bridge.getLocalStorage(key).catch(() => ''),
       new Promise<string>((resolve) => setTimeout(() => resolve(''), STORAGE_TIMEOUT_MS)),
     ]);
-  const [storedMode, storedAmount, storedVenueName] = await Promise.all([
+  const [storedMode, storedAmount, storedVenueName, storedNotice] = await Promise.all([
     readStored(MODE_KEY),
     readStored(AMOUNT_KEY),
     readStored(VENUE_KEY),
+    readStored(NOTICE_KEY),
   ]);
+  const confirmListening = needsListeningNotice(config.sttMode, storedNotice)
+    ? async () => {
+        phone.setStatus('paused', 'Not listening yet');
+        await phone.confirmListening();
+        void bridge.setLocalStorage(NOTICE_KEY, LISTENING_NOTICE_ACCEPTED).catch(() => {});
+      }
+    : null;
   const venue = storedVenue(storedVenueName);
   phone.setVenue(venue);
   const orderUsd = storedOrderUsd(storedAmount, config.orderUsd);
@@ -108,6 +124,7 @@ async function main() {
     mode,
     chart,
     ...(latency ? { latency } : {}),
+    ...(confirmListening ? { confirmListening } : {}),
     display,
     stt,
     matcher: createMatcher([...lexicon]),

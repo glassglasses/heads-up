@@ -11,6 +11,7 @@ import {
 import {
   formatCard,
   formatIdle,
+  formatListeningNotice,
   type Holding,
   type Odds,
   type QuoteState,
@@ -41,6 +42,8 @@ export interface HeadsUpDeps {
   orderUsd: number;
   venue?: Venue;
   setMic(on: boolean): Promise<boolean>;
+  /** Resolves once the wearer accepts the listening notice; nothing is started before that. */
+  confirmListening?(): Promise<void>;
   onListeningChange?(listening: boolean): void;
   onTranscript?(segment: TranscriptSegment): void;
   /** Called with the card history, newest first, whenever a new card appears. */
@@ -94,6 +97,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
   let windowTimer: unknown = null;
   let wanted = false;
   let started = false;
+  let awaitingNotice = false;
   let reported = false;
   // Set only while the current transcript segment is offering cards, so queued cards are not timed.
   let segmentAt: number | null = null;
@@ -111,6 +115,10 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
 
   const render = () => {
     if (stopped) return;
+    if (awaitingNotice) {
+      deps.display.show(formatListeningNotice());
+      return;
+    }
     if (orderView) {
       // An order screen replaces the alert for good, so it cannot come back and eat a tap later.
       clearAlert();
@@ -399,6 +407,13 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
       render();
     },
     async start() {
+      if (deps.confirmListening) {
+        awaitingNotice = true;
+        render();
+        await deps.confirmListening();
+        awaitingNotice = false;
+        if (stopped) return;
+      }
       render();
       await deps.stt.start({ onSegment, onError: (err) => deps.onError?.(err) });
       started = true;
@@ -435,7 +450,7 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
       render();
     },
     handleGesture(gesture) {
-      if (stopped) return;
+      if (stopped || awaitingNotice) return;
       if (alertView && !orderView) {
         clearAlert();
         render();

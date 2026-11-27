@@ -108,3 +108,41 @@ describe('mountPhoneScreen tiles', () => {
     expect([calls, armed]).toEqual([['SOLUSDT:true', 'SOLUSDT:false'], 'true']);
   });
 });
+
+describe('mountPhoneScreen listening notice', () => {
+  let root: HTMLElement;
+  let phone: PhoneScreen;
+
+  beforeEach(() => {
+    document.body.replaceChildren();
+    root = document.createElement('div');
+    document.body.append(root);
+    phone = mountPhoneScreen(root, { scripted: false, orderAmounts: [25, 50, 100] });
+  });
+
+  const notice = () => root.querySelector('.notice') as HTMLElement;
+  const allowButton = () => notice().querySelector('button') as HTMLButtonElement;
+
+  it('keeps the notice hidden until listening has to be confirmed', () => {
+    expect(notice().hidden).toBe(true);
+  });
+
+  it('says that the people around are heard too', () => {
+    expect(notice().textContent).toContain('people you are talking with');
+  });
+
+  it('shows the notice and waits for the wearer', async () => {
+    let allowed = false;
+    void phone.confirmListening().then(() => (allowed = true));
+    await flush();
+    expect([notice().hidden, allowed]).toEqual([false, false]);
+  });
+
+  it('resolves and hides the notice once listening is allowed', async () => {
+    let allowed = false;
+    void phone.confirmListening().then(() => (allowed = true));
+    allowButton().click();
+    await flush();
+    expect([notice().hidden, allowed]).toEqual([true, true]);
+  });
+});
