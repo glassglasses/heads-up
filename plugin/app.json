@@ -1,7 +1,7 @@
 {
-  "package_id": "com.glassglasses.headsup",
+  "package_id": "com.glassglasses.argus",
   "edition": "202601",
-  "name": "Heads Up",
+  "name": "Argus",
   "version": "0.1.0",
   "min_sdk_version": "0.0.16",
   "entrypoint": "index.html",
@@ -12,7 +12,7 @@
     },
     {
       "name": "network",
-      "desc": "Streams audio to speech-to-text and fetches prices, news and testnet orders from the Heads Up backend.",
+      "desc": "Streams audio to speech-to-text and fetches prices, news and testnet orders from the Argus backend.",
       "whitelist": [
         "https://api.deepgram.com",
         "wss://api.deepgram.com",

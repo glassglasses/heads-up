@@ -344,16 +344,16 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
   transcript.setAttribute('aria-live', 'polite');
   const allowListening = el('button', { type: 'button', textContent: 'Allow listening' });
   const notice = el('section', { className: 'box notice', hidden: true }, [
-    el('h2', { textContent: 'Before Heads Up listens' }),
+    el('h2', { textContent: 'Before Argus listens' }),
     el('p', {
       textContent:
-        'Heads Up streams what the glasses microphone hears to Deepgram, a speech-to-text ' +
+        'Argus streams what the glasses microphone hears to Deepgram, a speech-to-text ' +
         'service, to recognize asset names. That includes the people you are talking with: ' +
         'tell them before you start.',
     }),
     el('p', {
       textContent:
-        'Heads Up stores no audio and no transcript. Its backend only receives the assets it ' +
+        'Argus stores no audio and no transcript. Its backend only receives the assets it ' +
         'detects and the few words you say after "odds on", which it looks up on Polymarket. ' +
         'Deepgram keeps the audio only for as long as it takes to process it.',
     }),
@@ -380,7 +380,7 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
     el('main', { className: 'panel' }, [
       el('header', {}, [
         el('div', { className: 'brand' }, [
-          el('h1', { textContent: 'Heads Up' }),
+          el('h1', { textContent: 'Argus' }),
           el('span', { className: 'badge', textContent: 'Testnet' }),
         ]),
         status,

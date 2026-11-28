@@ -1,6 +1,6 @@
-# Heads Up
+﻿# Argus
 
-Hear it, see it, act on it. Heads Up is an [Even Realities G2](https://www.evenrealities.com/) plugin: when someone mentions a crypto asset or a stock in a conversation, your glasses show its price, its 24h change and one line on why it moved. Tap, then confirm, to place an order on **Binance Spot Testnet**.
+Hear it, see it, act on it. Argus is an [Even Realities G2](https://www.evenrealities.com/) plugin: when someone mentions a crypto asset or a stock in a conversation, your glasses show its price, its 24h change and one line on why it moved. Tap, then confirm, to place an order on **Binance Spot Testnet**.
 
 Built for the "Heads Up: Even Realities Hackathon" (track: Exchanges & Stocks). Submission text: [`docs/submission.md`](docs/submission.md). Demo script: [`docs/demo-script.md`](docs/demo-script.md).
 
@@ -18,7 +18,7 @@ Glasses fit that moment better than a phone:
 
 ## Judging criteria and where to check each one
 
-| Criterion (weight)                  | What Heads Up does                                                                                                                                                                                                                                                                          | Where to check                                                                                                                                                                                                                                                                          |
+| Criterion (weight)                  | What Argus does                                                                                                                                                                                                                                                                             | Where to check                                                                                                                                                                                                                                                                          |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Usefulness on G2 (30%)              | An asset heard in a conversation becomes a card with no gesture: 100 crypto assets and 27 tokenized US stocks, by their spoken names. Ordinary words such as "link" or "apple" need a finance word nearby.                                                                                  | [`docs/evidence/2026-11-27-e2e-glasses.txt`](docs/evidence/2026-11-27-e2e-glasses.txt): the screens of a full run. `packages/detector/test/precision.test.ts` pins 97.0% precision and 91.4% recall on 60 sentences; `packages/detector/test/traps.test.ts` covers the ambiguous words. |
 | Read and write (25%)                | Read: Binance price, 24h change and candles, the testnet position with its PnL, Polymarket odds on the card or by voice. Write: a MARKET order on Binance Spot Testnet after tap and confirm, a long on Hyperliquid testnet as a second venue, a share or a price alert posted to Telegram. | `worker/src/routes/order.ts` and `plugin/src/order/flow.ts` with their tests. [`docs/evidence/`](docs/evidence/README.md): the confirm screen, the position read from the testnet account, live quotes and odds. Fills on the testnets: Status table below.                             |
@@ -82,8 +82,8 @@ Design, research and every deviation from the design: [`plan.md`](plan.md) (sect
 
 - Two listening modes, chosen on the phone: continuous, or on demand (long press opens a 10 s window).
 - `mic on` / `mic off` on the glasses and a status on the phone show whether audio is being sent; the marker changes only once the microphone has actually switched.
-- The microphone also hears the people you are talking with. The first launch with the microphone shows a notice on the phone that says so and asks you to tell them. Until you accept it, Heads Up requests no speech-to-text token, opens no connection to Deepgram and leaves the microphone off, and the glasses only point to the phone.
-- Audio goes straight from the phone to Deepgram with model-improvement opt-out and is never stored by Heads Up. Deepgram's documentation says data from opted-out requests is retained only for the time needed to process the request ([Model Improvement Partnership Program](https://developers.deepgram.com/docs/the-deepgram-model-improvement-partnership-program)); it gives no period in days. Transcripts stay in memory on the phone. The backend receives the detected asset (symbol, name, trading pair) and its 24h change, order details when you confirm, and the subject of an "odds on" question: at most four words that follow the phrase, whoever says it near the glasses. If the speaker stops right after "odds on", the subject is taken from the next sentence, only within 5 s and only when that sentence is six words or shorter. The backend passes that subject to Polymarket's search and does not log it. It never receives audio or the rest of the transcript.
+- The microphone also hears the people you are talking with. The first launch with the microphone shows a notice on the phone that says so and asks you to tell them. Until you accept it, Argus requests no speech-to-text token, opens no connection to Deepgram and leaves the microphone off, and the glasses only point to the phone.
+- Audio goes straight from the phone to Deepgram with model-improvement opt-out and is never stored by Argus. Deepgram's documentation says data from opted-out requests is retained only for the time needed to process the request ([Model Improvement Partnership Program](https://developers.deepgram.com/docs/the-deepgram-model-improvement-partnership-program)); it gives no period in days. Transcripts stay in memory on the phone. The backend receives the detected asset (symbol, name, trading pair) and its 24h change, order details when you confirm, and the subject of an "odds on" question: at most four words that follow the phrase, whoever says it near the glasses. If the speaker stops right after "odds on", the subject is taken from the next sentence, only within 5 s and only when that sentence is six words or shorter. The backend passes that subject to Polymarket's search and does not log it. It never receives audio or the rest of the transcript.
 
 <img src="docs/screenshots/m6-listening-notice-phone.png" alt="First-launch listening notice on the phone" width="300">
 
@@ -104,7 +104,7 @@ The sentences were written by us, not transcribed from real speech, so precision
 
 ## Who it is for, and what a product still needs
 
-Heads Up is for active crypto and stock traders who spend their day in calls, Spaces and meetups, and want to check, and sometimes act, without leaving the conversation.
+Argus is for active crypto and stock traders who spend their day in calls, Spaces and meetups, and want to check, and sometimes act, without leaving the conversation.
 
 This build proves the loop on testnet. What separates it from a product is known:
 
@@ -152,7 +152,7 @@ End-to-end check (simulator running as above): `pnpm --filter @heads-up/plugin e
 
 ### Package for Even Hub
 
-Add the deployed Worker origin to the `network` whitelist in `plugin/app.json`. The packaging script validates the HTTPS URL, whitelist, app key and Deepgram mode, then scans the bundle for secrets before writing `plugin/heads-up.ehpk`. Replace the example URL and `change-me` with the deployed Worker URL and its app key.
+Add the deployed Worker origin to the `network` whitelist in `plugin/app.json`. The packaging script validates the HTTPS URL, whitelist, app key and Deepgram mode, then scans the bundle for secrets before writing `plugin/argus.ehpk`. Replace the example URL and `change-me` with the deployed Worker URL and its app key.
 
 #### macOS and Linux (zsh or Bash)
 

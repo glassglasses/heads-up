@@ -1,4 +1,4 @@
-# Heads Up: notes for coding agents
+﻿# Argus: notes for coding agents
 
 Even Realities G2 plugin: an asset heard in conversation becomes a card on the glasses (price, 24h change, why it moved), and tap then confirm places a Binance Spot **Testnet** order. Product and status: `README.md`. Design and every deviation from it: `plan.md` (section 12). Conventions and pitfalls: `CLAUDE.md`, which applies here too.
 

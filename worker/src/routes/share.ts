@@ -30,7 +30,7 @@ export function shareText(asset: LexiconAsset, quote: Quote): string {
   const change = `${quote.changePercent > 0 ? '+' : ''}${quote.changePercent.toFixed(2)}%`;
   return [
     `${asset.symbol} (${asset.name}): ${formatPrice(quote.price)} USDT, ${change} over 24h`,
-    'Heard in a conversation with Heads Up on Even Realities G2.',
+    'Heard in a conversation with Argus on Even Realities G2.',
     'Market data from Binance. Not financial advice.',
   ].join('\n');
 }
@@ -44,7 +44,7 @@ export function alertText(asset: LexiconAsset, quote: Quote, base: number): stri
   const move = (quote.price / base - 1) * 100;
   return [
     `${asset.symbol} (${asset.name}) price alert: ${formatPrice(quote.price)} USDT, ${signed(move)} since ${formatPrice(base)}`,
-    'Alert set from Heads Up on Even Realities G2.',
+    'Alert set from Argus on Even Realities G2.',
     'Market data from Binance. Not financial advice.',
   ].join('\n');
 }

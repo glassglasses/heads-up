@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RENDER_DEBOUNCE_MS, createDisplay } from './display.ts';
 import type { Screen } from './screen.ts';
 
-const initial: Screen = { status: 'mic off', body: 'Heads Up', hint: 'Long press to listen' };
+const initial: Screen = { status: 'mic off', body: 'Argus', hint: 'Long press to listen' };
 const area = { width: 288, height: 80 };
 
 function fakeBridge(accept: (write: TextContainerUpgrade) => Promise<boolean>) {

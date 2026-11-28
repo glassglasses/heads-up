@@ -1,4 +1,4 @@
-# Heads Up
+﻿# Argus
 
 Even Realities G2 plugin for the "Heads Up" hackathon (deadline 2026-11-29 23:59 Dubai time). When a crypto asset or tokenized stock is mentioned in a conversation, the glasses show a card with price, 24h change and one line on why it moved, and one tap places a Binance Spot **Testnet** order. Full spec and roadmap: `plan.md`.
 
