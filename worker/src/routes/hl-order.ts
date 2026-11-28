@@ -15,6 +15,12 @@ import {
   type PerpAsset,
 } from '../lib/hyperliquid';
 import {
+  executionTime,
+  receiptId,
+  RECEIPT_LOOKUP_MS,
+  type OrderReceipt,
+} from '../lib/order-receipt';
+import {
   createMemoryOrderStore,
   type Fill,
   type OrderRecord,
@@ -80,6 +86,8 @@ interface UserFill {
   oid?: unknown;
   px?: unknown;
   sz?: unknown;
+  hash?: unknown;
+  time?: unknown;
 }
 
 interface ExchangeResponse {
@@ -88,7 +96,7 @@ interface ExchangeResponse {
 }
 
 interface OrderStatusEntry {
-  filled?: { totalSz?: unknown; avgPx?: unknown };
+  filled?: { totalSz?: unknown; avgPx?: unknown; oid?: unknown };
   resting?: unknown;
   error?: unknown;
 }
@@ -134,9 +142,39 @@ function reply(outcome: Outcome): Reply {
   return PENDING;
 }
 
-function fillOf(pair: string, qty: number, avgPrice: number, partial: boolean): Outcome {
+function hlReceipt(orderId: string, fills: readonly UserFill[]): OrderReceipt {
+  const transactionHashes = fills.flatMap(({ hash }) =>
+    typeof hash === 'string' && /^0x(?!0{64}$)[0-9a-f]{64}$/i.test(hash) ? hash.toLowerCase() : [],
+  );
+  const executedAt = fills.reduce(
+    (latest, fill) => Math.max(latest, executionTime(fill.time) ?? 0),
+    0,
+  );
+  return {
+    orderId,
+    ...(executedAt === 0 ? {} : { executedAt }),
+    ...(transactionHashes.length === 0
+      ? {}
+      : { transactionHashes: [...new Set(transactionHashes)] }),
+  };
+}
+
+function fillOf(
+  pair: string,
+  qty: number,
+  avgPrice: number,
+  partial: boolean,
+  receipt?: OrderReceipt,
+): Outcome {
   if (!(qty > 0) || !(avgPrice > 0)) return { state: 'unknown' };
-  const fill: Fill = { pair, qty, avgPrice, quoteSpent: qty * avgPrice, partial };
+  const fill: Fill = {
+    pair,
+    qty,
+    avgPrice,
+    quoteSpent: qty * avgPrice,
+    partial,
+    ...(receipt === undefined ? {} : { receipt }),
+  };
   return { state: 'filled', fill };
 }
 
@@ -216,12 +254,21 @@ export function hlOrderRoutes(options: HlOrderRouteOptions) {
     return outcome;
   };
 
-  const filledFromFills = async (account: Hex, pair: string, oid: number, partial: boolean) => {
-    const fills = await client.info<UserFill[]>({ type: 'userFills', user: account });
-    const mine = (Array.isArray(fills) ? fills : []).filter((f) => f.oid === oid);
+  const readFills = async (account: Hex, orderId: string, timeoutMs?: number) => {
+    const fills = await client.info<(UserFill | null)[]>(
+      { type: 'userFills', user: account },
+      timeoutMs,
+    );
+    return (Array.isArray(fills) ? fills : []).filter(
+      (fill): fill is UserFill => fill !== null && receiptId(fill.oid) === orderId,
+    );
+  };
+
+  const filledFromFills = async (account: Hex, pair: string, orderId: string, partial: boolean) => {
+    const mine = await readFills(account, orderId);
     const qty = mine.reduce((sum, f) => sum + Number(f.sz), 0);
     const cost = mine.reduce((sum, f) => sum + Number(f.sz) * Number(f.px), 0);
-    return fillOf(pair, qty, qty > 0 ? cost / qty : 0, partial);
+    return fillOf(pair, qty, qty > 0 ? cost / qty : 0, partial, hlReceipt(orderId, mine));
   };
 
   const lookup = async (credentials: Credentials, id: string, pair: string) => {
@@ -233,13 +280,13 @@ export function hlOrderRoutes(options: HlOrderRouteOptions) {
     if (found.status === 'unknownOid') return 'not_found' as const;
     const status = typeof found.order?.status === 'string' ? found.order.status : '';
     const order = found.order?.order;
-    const oid = typeof order?.oid === 'number' ? order.oid : null;
-    if (found.status !== 'order' || oid === null || status === 'open' || status === '') {
+    const orderId = receiptId(order?.oid);
+    if (found.status !== 'order' || orderId === undefined || status === 'open' || status === '') {
       return { state: 'unknown' } as const;
     }
     const executed = Number(order?.origSz) - Number(order?.sz);
     if (status === 'filled' || executed > SIZE_TOLERANCE) {
-      return filledFromFills(credentials.account, pair, oid, status !== 'filled');
+      return filledFromFills(credentials.account, pair, orderId, status !== 'filled');
     }
     const name = STATUS_NAME.test(status) ? status : 'rejected';
     return { state: 'failed', reason: `order ${name}` } as const;
@@ -306,8 +353,17 @@ export function hlOrderRoutes(options: HlOrderRouteOptions) {
     if (!entry?.filled) return PENDING;
     const qty = Number(entry.filled.totalSz);
     const partial = qty < Number(size) - SIZE_TOLERANCE;
+    const orderId = receiptId(entry.filled.oid);
+    // Missing history metadata never changes a fill already confirmed by the exchange.
+    const receipt =
+      orderId === undefined
+        ? undefined
+        : hlReceipt(
+            orderId,
+            await readFills(credentials.account, orderId, RECEIPT_LOOKUP_MS).catch(() => []),
+          );
     return reply(
-      await remember(id, fillOf(request.pair, qty, Number(entry.filled.avgPx), partial)),
+      await remember(id, fillOf(request.pair, qty, Number(entry.filled.avgPx), partial, receipt)),
     );
   };
 

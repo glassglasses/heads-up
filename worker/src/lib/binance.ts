@@ -39,6 +39,7 @@ export interface BinanceClient {
     method: 'GET' | 'POST',
     path: string,
     params: Record<string, string>,
+    timeoutMs?: number,
   ): Promise<BinanceResult<T>>;
   serverTime(): Promise<number>;
 }
@@ -48,9 +49,13 @@ export function createBinanceClient(
   credentials: BinanceCredentials,
   now: () => number,
 ): BinanceClient {
-  const call = async <T>(url: string, init: RequestInit): Promise<BinanceResult<T>> => {
+  const call = async <T>(
+    url: string,
+    init: RequestInit,
+    timeoutMs = UPSTREAM_TIMEOUT_MS,
+  ): Promise<BinanceResult<T>> => {
     try {
-      const res = await fetcher(url, { ...init, signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
+      const res = await fetcher(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
       const body = (await res.json().catch(() => null)) as { code?: unknown; msg?: unknown } | null;
       if (res.ok && body !== null && typeof body === 'object') return { ok: true, data: body as T };
       const code = typeof body?.code === 'number' ? body.code : null;
@@ -76,17 +81,23 @@ export function createBinanceClient(
   };
 
   return {
-    async signed<T>(method: 'GET' | 'POST', path: string, params: Record<string, string>) {
+    async signed<T>(
+      method: 'GET' | 'POST',
+      path: string,
+      params: Record<string, string>,
+      timeoutMs?: number,
+    ) {
       const query = new URLSearchParams({
         ...params,
         recvWindow: String(RECV_WINDOW_MS),
         timestamp: String(now()),
       }).toString();
       const signature = await sign(credentials.secret, query);
-      return call<T>(`${BINANCE_TESTNET_URL}${path}?${query}&signature=${signature}`, {
-        method,
-        headers: { 'X-MBX-APIKEY': credentials.apiKey },
-      });
+      return call<T>(
+        `${BINANCE_TESTNET_URL}${path}?${query}&signature=${signature}`,
+        { method, headers: { 'X-MBX-APIKEY': credentials.apiKey } },
+        timeoutMs,
+      );
     },
     async serverTime() {
       const result = await call<{ serverTime?: unknown }>(`${BINANCE_TESTNET_URL}/api/v3/time`, {});

@@ -11,6 +11,7 @@ import {
 } from './hl-order';
 
 const ACCOUNT = '0xAbC0000000000000000000000000000000000001';
+const FILL_HASH = `0x${'1'.repeat(64)}`;
 const AGENT_KEY: Hex = '0x0123456789012345678901234567890123456789012345678901234567890123';
 const env: Env = { APP_KEY: 'secret', HL_AGENT_KEY: AGENT_KEY, HL_ACCOUNT: ACCOUNT };
 const headers = { 'x-app-key': 'secret', 'content-type': 'application/json' };
@@ -166,8 +167,22 @@ describe('POST /hl/order', () => {
         avgPrice: 190.1,
         quoteSpent: 0.26 * 190.1,
         partial: false,
+        receipt: { orderId: '7' },
       },
     ]);
+  });
+
+  it('includes the matching Hyperliquid fill hashes and time', async () => {
+    hl.fills = [
+      { oid: 8, px: '200', sz: '1', hash: `0x${'2'.repeat(64)}`, time: clock + 2 },
+      { oid: 7, px: '190', sz: '0.1', hash: FILL_HASH, time: clock },
+      { oid: 7, px: '190.2', sz: '0.1', hash: FILL_HASH, time: clock + 1 },
+      { oid: 7, px: '190.2', sz: '0.06', hash: `0x${'0'.repeat(64)}`, time: clock + 1 },
+    ];
+    const body = await (await order({})).json();
+    expect(body).toMatchObject({
+      receipt: { orderId: '7', transactionHashes: [FILL_HASH], executedAt: clock + 1 },
+    });
   });
 
   it('never reuses a nonce for two orders in the same millisecond', async () => {
@@ -294,12 +309,17 @@ describe('POST /hl/order', () => {
       order: { status: 'filled', order: { oid: 9, sz: '0', origSz: '0.26' } },
     };
     hl.fills = [
-      { oid: 9, px: '190', sz: '0.1' },
+      { oid: 9, px: '190', sz: '0.1', hash: FILL_HASH, time: clock },
       { oid: 9, px: '191', sz: '0.16' },
       { oid: 8, px: '1', sz: '5' },
     ];
     const body = (await (await order({})).json()) as Json;
-    expect([body.status, body.qty, hl.exchanges.length]).toEqual(['filled', 0.26, 0]);
+    expect([body.status, body.qty, body.receipt, hl.exchanges.length]).toEqual([
+      'filled',
+      0.26,
+      { orderId: '9', executedAt: clock, transactionHashes: [FILL_HASH] },
+      0,
+    ]);
   });
 
   it('maps an exchange rejection to a fixed message, never the upstream text', async () => {

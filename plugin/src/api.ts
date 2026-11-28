@@ -3,12 +3,20 @@ import type { Holding, Odds, QuoteView } from './cards/format.ts';
 import type { Venue } from './config.ts';
 import type { GameOutcome, MarketOdds, OddsChart } from './odds/format.ts';
 
+export interface OrderReceipt {
+  orderId: string;
+  executedAt?: number;
+  tradeIds?: string[];
+  transactionHashes?: string[];
+}
+
 export interface OrderFill {
   pair: string;
   qty: number;
   avgPrice: number;
   quoteSpent: number;
   partial: boolean;
+  receipt?: OrderReceipt;
 }
 
 export type OrderResult =
@@ -102,6 +110,34 @@ function refusalMessage(err: unknown): string | null {
   return code === null ? null : (REFUSAL_MESSAGES[code] ?? null);
 }
 
+const ORDER_ID = /^\d{1,24}$/;
+export const EXPLORER_HASH = /^0x(?!0{64}$)[0-9a-f]{64}$/i;
+
+function receiptValues(raw: unknown, pattern: RegExp): string[] {
+  return Array.isArray(raw)
+    ? raw.filter((item): item is string => typeof item === 'string' && pattern.test(item))
+    : [];
+}
+
+function receiptOf(raw: unknown): OrderReceipt | undefined {
+  if (typeof raw !== 'object' || raw === null) return;
+  const { orderId, executedAt, tradeIds, transactionHashes } = raw as Record<string, unknown>;
+  if (typeof orderId !== 'string' || !ORDER_ID.test(orderId)) return;
+  const ids = receiptValues(tradeIds, ORDER_ID);
+  const hashes = receiptValues(transactionHashes, EXPLORER_HASH);
+  const validTime =
+    typeof executedAt === 'number' &&
+    Number.isSafeInteger(executedAt) &&
+    executedAt > 0 &&
+    executedAt <= 8.64e15;
+  return {
+    orderId,
+    ...(validTime ? { executedAt } : {}),
+    ...(ids.length > 0 ? { tradeIds: ids } : {}),
+    ...(hashes.length > 0 ? { transactionHashes: hashes } : {}),
+  };
+}
+
 function toOrderResult(body: Record<string, unknown>): OrderResult {
   if (body.status === 'pending') return { status: 'pending' };
   if (body.status === 'failed') {
@@ -115,9 +151,17 @@ function toOrderResult(body: Record<string, unknown>): OrderResult {
     typeof avgPrice === 'number' &&
     typeof quoteSpent === 'number'
   ) {
+    const receipt = receiptOf(body.receipt);
     return {
       status: 'filled',
-      fill: { pair, qty, avgPrice, quoteSpent, partial: partial === true },
+      fill: {
+        pair,
+        qty,
+        avgPrice,
+        quoteSpent,
+        partial: partial === true,
+        ...(receipt ? { receipt } : {}),
+      },
     };
   }
   return { status: 'pending' };

@@ -2,6 +2,12 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import { RECV_WINDOW_MS, createBinanceClient, type BinanceClient } from '../lib/binance';
 import {
+  executionTime,
+  receiptId,
+  RECEIPT_LOOKUP_MS,
+  type OrderReceipt,
+} from '../lib/order-receipt';
+import {
   createMemoryOrderStore,
   type Fill,
   type OrderRecord,
@@ -37,6 +43,16 @@ interface BinanceOrder {
   status?: unknown;
   executedQty?: unknown;
   cummulativeQuoteQty?: unknown;
+  orderId?: unknown;
+  transactTime?: unknown;
+  updateTime?: unknown;
+  fills?: unknown;
+}
+
+interface BinanceTrade {
+  id?: unknown;
+  orderId?: unknown;
+  time?: unknown;
 }
 
 interface BinanceBalance {
@@ -65,18 +81,52 @@ function parseRequest(body: unknown): OrderRequest | null {
   return { cardId, attempt: attempt as number, pair, quoteUsd };
 }
 
+function binanceReceipt(order: BinanceOrder): OrderReceipt | undefined {
+  const orderId = receiptId(order.orderId);
+  if (orderId === undefined) return;
+  const executedAt = executionTime(order.transactTime) ?? executionTime(order.updateTime);
+  const fills = Array.isArray(order.fills) ? (order.fills as ({ tradeId?: unknown } | null)[]) : [];
+  const tradeIds = fills.flatMap((fill) => receiptId(fill?.tradeId) ?? []);
+  return {
+    orderId,
+    ...(executedAt === undefined ? {} : { executedAt }),
+    ...(tradeIds.length === 0 ? {} : { tradeIds: [...new Set(tradeIds)] }),
+  };
+}
+
+async function addBinanceTrades(client: BinanceClient, fill: Fill): Promise<void> {
+  const receipt = fill.receipt;
+  if (receipt === undefined || receipt.tradeIds !== undefined) return;
+  const found = await client.signed<(BinanceTrade | null)[]>(
+    'GET',
+    '/api/v3/myTrades',
+    { symbol: fill.pair, orderId: receipt.orderId },
+    RECEIPT_LOOKUP_MS,
+  );
+  if (!found.ok || !Array.isArray(found.data)) return;
+  const trades = found.data.filter((trade) => receiptId(trade?.orderId) === receipt.orderId);
+  const tradeIds = trades.flatMap((trade) => receiptId(trade?.id) ?? []);
+  const executedAt = trades.reduce((latest, trade) => {
+    return Math.max(latest, executionTime(trade?.time) ?? 0);
+  }, 0);
+  if (tradeIds.length > 0) receipt.tradeIds = [...new Set(tradeIds)];
+  if (executedAt > 0) receipt.executedAt = executedAt;
+}
+
 export function classify(pair: string, order: BinanceOrder): Outcome {
   const status = typeof order.status === 'string' ? order.status : '';
   if (!TERMINAL_STATUSES.has(status)) return { state: 'unknown' };
   const qty = Number(order.executedQty);
   const quoteSpent = Number(order.cummulativeQuoteQty);
   if (qty > 0 && quoteSpent > 0) {
+    const receipt = binanceReceipt(order);
     const fill: Fill = {
       pair,
       qty,
       quoteSpent,
       avgPrice: quoteSpent / qty,
       partial: status !== 'FILLED',
+      ...(receipt === undefined ? {} : { receipt }),
     };
     return { state: 'filled', fill };
   }
@@ -136,7 +186,11 @@ export function orderRoutes(options: OrderRouteOptions) {
       symbol: pair,
       origClientOrderId: id,
     });
-    if (found.ok) return classify(pair, found.data);
+    if (found.ok) {
+      const outcome = classify(pair, found.data);
+      if (outcome.state === 'filled') await addBinanceTrades(client, outcome.fill);
+      return outcome;
+    }
     if (found.error.code === BINANCE_UNKNOWN_ORDER) return 'not_found' as const;
     return { state: 'unknown' } as const;
   };
