@@ -12,7 +12,7 @@ import {
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const DIST = join(ROOT, 'dist');
-const OUTPUT = join(ROOT, 'heads-up.ehpk');
+const OUTPUT = join(ROOT, 'argus.ehpk');
 const SDK_VERSION = '0.0.16';
 
 async function runCli(packageName: string, binName: string, args: string[]): Promise<void> {

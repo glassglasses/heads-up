@@ -228,7 +228,7 @@ async function main() {
     const message = err instanceof Error ? err.message : String(err);
     display.show({
       status: '',
-      body: `Heads Up\n\nCould not start:\n${message.slice(0, ERROR_CHARS)}`,
+      body: `Argus\n\nCould not start:\n${message.slice(0, ERROR_CHARS)}`,
       hint: '',
     });
     throw err;

@@ -1,4 +1,4 @@
-name: CI
+﻿name: CI
 
 on:
   pull_request:
@@ -57,4 +57,4 @@ jobs:
           VITE_APP_KEY: ci-smoke-app-key
           VITE_STT_MODE: deepgram
       - name: Check the package output
-        run: node -e "if (!require('node:fs').statSync('plugin/heads-up.ehpk').size) throw new Error('Empty package')"
+        run: node -e "if (!require('node:fs').statSync('plugin/argus.ehpk').size) throw new Error('Empty package')"

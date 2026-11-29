@@ -50,7 +50,7 @@ describe('POST /share', () => {
     expect(sent[0]?.body).toMatchObject({ chat_id: '-1001' });
     expect(String(sent[0]?.body.text).split('\n')).toEqual([
       'SOL (Solana): 187.4 USDT, +6.20% over 24h',
-      'Heard in a conversation with Heads Up on Even Realities G2.',
+      'Heard in a conversation with Argus on Even Realities G2.',
       'Market data from Binance. Not financial advice.',
     ]);
   });

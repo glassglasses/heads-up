@@ -1,4 +1,4 @@
-# Evidence
+﻿# Evidence
 
 Dated outputs behind the claims in the main [README](../../README.md). Everything in this folder was produced on 2026-11-27 at commit `264320e` of `main`, on one machine (macOS on arm64, Node 24.15.0, pnpm 12.18.0). The files are raw outputs; the only edit is the speech-to-text token, replaced by its length.
 

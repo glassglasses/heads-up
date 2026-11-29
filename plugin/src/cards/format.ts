@@ -182,7 +182,7 @@ export function formatIdle(
   const paused = mode === 'on-demand' ? 'Long press to listen for 10 s' : 'Long press to listen';
   return {
     status: statusLine(listening),
-    body: ['Heads Up', '', listening ? 'Listening for assets...' : 'Not listening'].join('\n'),
+    body: ['Argus', '', listening ? 'Listening for assets...' : 'Not listening'].join('\n'),
     hint: listening ? 'Say an asset name, e.g. "solana"' : paused,
   };
 }
@@ -190,7 +190,7 @@ export function formatIdle(
 export function formatListeningNotice(): Screen {
   return {
     status: statusLine(false),
-    body: ['Heads Up', '', 'Open Heads Up on your phone', 'to allow listening'].join('\n'),
+    body: ['Argus', '', 'Open Argus on your phone', 'to allow listening'].join('\n'),
     hint: 'Double tap to exit',
   };
 }
