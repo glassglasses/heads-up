@@ -21,12 +21,14 @@ class FakeBinance {
   serverTime = 0;
   placement: Placement = () => Response.json(FILLED);
   lookupOverride: (() => Response) | null = null;
+  trades: Record<string, unknown>[] = [];
   calls: { url: URL; init: RequestInit | undefined }[] = [];
 
   fetch: typeof fetch = async (input, init) => {
     const url = new URL(String(input));
     this.calls.push({ url, init });
     if (url.pathname === '/api/v3/time') return Response.json({ serverTime: this.serverTime });
+    if (url.pathname === '/api/v3/myTrades') return Response.json(this.trades);
     if (url.pathname === '/api/v3/account') {
       return Response.json({
         balances: [
@@ -138,6 +140,37 @@ describe('order routes', () => {
       timestamp: String(clock),
     });
     expect(call?.url.searchParams.get('signature')).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('returns the IDs and execution time from the Binance placement response', async () => {
+    binance.placement = () =>
+      Response.json({
+        ...FILLED,
+        orderId: 3189295,
+        transactTime: clock,
+        fills: [{ tradeId: 725602 }, { tradeId: 725603 }],
+      });
+    const response = await order(valid);
+    expect(await response.json()).toMatchObject({
+      receipt: { orderId: '3189295', executedAt: clock, tradeIds: ['725602', '725603'] },
+    });
+    expect(binance.calls.some(({ url }) => url.pathname === '/api/v3/myTrades')).toBe(false);
+  });
+
+  it('reads the matching trade IDs when a fill is recovered by polling', async () => {
+    binance.orders.set(id, { ...FILLED, orderId: 3189295, updateTime: clock - 1 });
+    binance.trades = [
+      { orderId: 123, id: 725601, time: clock + 1 },
+      { orderId: 3189295, id: 725602, time: clock },
+    ];
+    const response = await poll(id);
+    expect(await response.json()).toMatchObject({
+      receipt: { orderId: '3189295', executedAt: clock, tradeIds: ['725602'] },
+    });
+    const query = binance.calls.find(({ url }) => url.pathname === '/api/v3/myTrades')?.url
+      .searchParams;
+    expect(query?.get('orderId')).toBe('3189295');
+    expect(binance.placements).toHaveLength(0);
   });
 
   it('never sends a second order for a filled card attempt', async () => {

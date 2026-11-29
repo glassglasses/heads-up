@@ -1,9 +1,12 @@
+import type { OrderReceipt } from './order-receipt';
+
 export interface Fill {
   pair: string;
   qty: number;
   avgPrice: number;
   quoteSpent: number;
   partial: boolean;
+  receipt?: OrderReceipt;
 }
 
 export type OrderRecord =

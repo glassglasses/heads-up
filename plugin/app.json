@@ -16,6 +16,7 @@
       "whitelist": [
         "https://api.deepgram.com",
         "wss://api.deepgram.com",
+        "https://app.hyperliquid-testnet.xyz",
         "https://heads-up-worker.heads-up-worker.workers.dev"
       ]
     }

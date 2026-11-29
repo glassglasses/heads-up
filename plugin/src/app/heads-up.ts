@@ -1,7 +1,7 @@
 import type { Detection, Matcher } from '@heads-up/detector';
 import { formatAlert } from '../alerts/format.ts';
 import type { AlertHit } from '../alerts/watcher.ts';
-import type { Api } from '../api.ts';
+import type { Api, OrderFill } from '../api.ts';
 import {
   CARD_VISIBLE_MS,
   createCardController,
@@ -53,6 +53,8 @@ export interface HeadsUpDeps {
   onHistory?(cards: readonly Card[]): void;
   /** A card's quote for the phone, `null` when it failed; errors it throws never reach the glasses. */
   onQuote?(cardId: string, quote: QuoteView | null): void;
+  /** Called once when a new order reaches a known fill, including after polling. */
+  onOrderFilled?(fill: OrderFill, venue: Venue, symbol: string): void;
   onError?(error: Error): void;
   onWarning?(error: Error): void;
   latency?: LatencyTracker;
@@ -321,9 +323,16 @@ export function createHeadsUp(deps: HeadsUpDeps): HeadsUp {
     onView: (view) => {
       if (stopped) return;
       if (view === null) cards.release();
-      if (view?.kind === 'filled' && !view.earlier) loadPosition(view.card);
       orderView = view;
       render();
+      if (view?.kind === 'filled' && !view.earlier) {
+        loadPosition(view.card);
+        try {
+          deps.onOrderFilled?.(view.fill, view.venue, view.card.symbol);
+        } catch (err) {
+          deps.onWarning?.(asError(err));
+        }
+      }
     },
   });
 

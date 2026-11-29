@@ -208,6 +208,36 @@ describe('orders', () => {
     });
   });
 
+  it('keeps valid receipt metadata and ignores invalid explorer hashes', async () => {
+    const hash = `0x${'c'.repeat(64)}`;
+    const { api } = apiWith(
+      Response.json({
+        status: 'filled',
+        pair: 'SOLUSDT',
+        qty: 0.25,
+        avgPrice: 200,
+        quoteSpent: 50,
+        receipt: {
+          orderId: '81234',
+          executedAt: 1_800_000_000_000,
+          tradeIds: ['123'],
+          transactionHashes: [hash, 'https://test.example'],
+        },
+      }),
+    );
+    await expect(api.pollOrder('abc-1', 'SOLUSDT', 'hyperliquid')).resolves.toMatchObject({
+      status: 'filled',
+      fill: {
+        receipt: {
+          orderId: '81234',
+          executedAt: 1_800_000_000_000,
+          tradeIds: ['123'],
+          transactionHashes: [hash],
+        },
+      },
+    });
+  });
+
   it('treats a lost response as pending so the order is polled, not resent', async () => {
     const fetcher = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('network'));
     const api = createApi({ baseUrl: 'https://w.example', appKey: 'k', fetch: fetcher });

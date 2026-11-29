@@ -154,3 +154,64 @@ describe('mountPhoneScreen listening notice', () => {
     expect([notice().hidden, allowed]).toEqual([true, true]);
   });
 });
+
+describe('order receipt on the phone', () => {
+  const fill = { pair: 'SOLUSDT', qty: 0.36, avgPrice: 69.36, quoteSpent: 24.9696, partial: false };
+  let root: HTMLElement;
+  let phone: PhoneScreen;
+
+  beforeEach(() => {
+    root = document.createElement('div');
+    document.body.replaceChildren(root);
+    phone = mountPhoneScreen(root, { scripted: false, orderAmounts: [25, 50, 100] });
+  });
+
+  it('opens a Binance receipt with execution evidence and can reopen it after closing', () => {
+    const dialog = root.querySelector('dialog') as HTMLDialogElement;
+    const trigger = root.querySelector('.receipt-trigger') as HTMLButtonElement;
+    expect(dialog.open).toBe(false);
+    expect(trigger.hidden).toBe(true);
+    phone.showOrderReceipt(
+      {
+        ...fill,
+        receipt: { orderId: '3189295', tradeIds: ['725602'], executedAt: 1_800_000_000_000 },
+      },
+      'binance',
+      'SOL',
+    );
+    expect(dialog.open).toBe(true);
+    for (const text of [
+      'Binance Spot Testnet',
+      '0.36 SOL',
+      '24.9696 USDT',
+      '3189295',
+      '725602',
+      '2027-01-15T08:00:00.000Z',
+    ]) {
+      expect(dialog.textContent).toContain(text);
+    }
+    expect(dialog.querySelector('a')).toBeNull();
+    dialog.querySelector('button')?.click();
+    expect(dialog.open).toBe(false);
+    trigger.click();
+    expect(dialog.open).toBe(true);
+  });
+
+  it('shows the Hyperliquid partial fill and links only to its testnet transactions', () => {
+    const hash = `0x${'1'.repeat(64)}`;
+    phone.showOrderReceipt(
+      { ...fill, partial: true, receipt: { orderId: '7', transactionHashes: [hash] } },
+      'hyperliquid',
+      'SOL',
+    );
+    const dialog = root.querySelector('dialog') as HTMLDialogElement;
+    expect(dialog.textContent).toContain('Partially filled');
+    expect(dialog.textContent).toContain('SOL perp');
+    expect(dialog.textContent).toContain('24.9696 USDC');
+    expect(dialog.querySelector('a')?.href).toBe(
+      `https://app.hyperliquid-testnet.xyz/explorer/tx/${hash}`,
+    );
+    phone.showOrderReceipt(fill, 'binance', 'SOL');
+    expect(dialog.querySelector('a')).toBeNull();
+  });
+});

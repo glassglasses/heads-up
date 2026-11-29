@@ -716,6 +716,7 @@ describe('createHeadsUp orders', () => {
   async function appWithCard(
     placeOrder: (r: OrderRequest) => Promise<OrderResult>,
     getPosition: (pair: string) => Promise<Holding | null> = noOrders.getPosition,
+    onOrderFilled?: NonNullable<Parameters<typeof createHeadsUp>[0]['onOrderFilled']>,
   ) {
     const screens: string[] = [];
     const requests: OrderRequest[] = [];
@@ -738,6 +739,7 @@ describe('createHeadsUp orders', () => {
       setMic: () => Promise.resolve(true),
       timers: noTimers,
       newId: () => 'card1',
+      ...(onOrderFilled ? { onOrderFilled } : {}),
     });
     await app.start();
     stt.say('solana');
@@ -829,6 +831,23 @@ describe('createHeadsUp orders', () => {
       { cardId: 'card1', attempt: 1, pair: 'SOLUSDT', quoteUsd: 50, venue: 'binance' },
     ]);
     expect(screens.at(-1)).toContain('Filled 0.25 SOL');
+  });
+
+  it('announces a new confirmed fill once to the phone', async () => {
+    const onOrderFilled = vi.fn();
+    const { app } = await appWithCard(
+      () => Promise.resolve({ status: 'filled', fill }),
+      noOrders.getPosition,
+      onOrderFilled,
+    );
+    app.setVenue('hyperliquid');
+    app.handleGesture('tap');
+    expect(onOrderFilled).not.toHaveBeenCalled();
+    app.handleGesture('tap');
+    await settle();
+    app.handleGesture('tap');
+    app.handleGesture('tap');
+    expect(onOrderFilled.mock.calls).toEqual([[fill, 'hyperliquid', 'SOL']]);
   });
 
   it('cancels the confirm screen with a long press and keeps the card', async () => {

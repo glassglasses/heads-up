@@ -1,3 +1,4 @@
+import { EXPLORER_HASH, type OrderFill } from './api.ts';
 import { formatChange, formatPrice, type QuoteView } from './cards/format.ts';
 import { sparkline } from './chart/sparkline.ts';
 import { storedVenue, type Venue } from './config.ts';
@@ -26,6 +27,7 @@ export interface PhoneScreen {
   setHistory(cards: readonly PhoneCard[]): void;
   /** Fills a recent card's tile with its price, 24h change and chart; `null` when it failed. */
   setQuote(cardId: string, quote: QuoteView | null): void;
+  showOrderReceipt(fill: OrderFill, venue: Venue, symbol: string): void;
   onShare(handler: (card: PhoneCard) => Promise<void>): void;
   /** Arms (`true`) or cancels a +/-3% price alert for the card's asset. */
   onAlert(handler: (card: PhoneCard, arm: boolean) => Promise<void>): void;
@@ -80,6 +82,21 @@ const STYLES = `
   .notice { display: grid; gap: 10px; border-color: var(--accent); }
   .notice[hidden] { display: none; }
   .notice h2, .notice p { margin: 0; }
+  .receipt-trigger { align-self: flex-start; min-height: 44px; }
+  .receipt { width: min(440px, calc(100% - 32px)); max-height: calc(100% - 32px); margin: auto;
+    background: var(--surface); color: var(--text); border: 1px solid var(--border);
+    border-radius: 14px; padding: 20px; }
+  .receipt::backdrop { background: rgba(5, 9, 8, 0.75); }
+  .receipt h2 { font-size: 20px; letter-spacing: normal; text-transform: none; color: var(--text); }
+  .receipt-result { margin: 0 0 14px; color: var(--accent); font-weight: 600; }
+  .receipt dl { margin: 0 0 16px; display: grid; grid-template-columns: auto minmax(0, 1fr);
+    gap: 8px 16px; font-variant-numeric: tabular-nums; }
+  .receipt dt { color: var(--muted); }
+  .receipt dd { margin: 0; overflow-wrap: anywhere; }
+  .receipt-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .receipt-actions button, .receipt-actions a { min-height: 44px; }
+  .receipt-actions a { display: inline-flex; align-items: center; color: var(--accent);
+    padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; }
   .transcript { min-height: 88px; white-space: pre-wrap; word-break: break-word; }
   .interim { color: var(--muted); }
   form { display: flex; gap: 8px; }
@@ -154,6 +171,83 @@ function el<K extends keyof HTMLElementTagNameMap>(
   const element = Object.assign(document.createElement(tag), props);
   element.append(...children);
   return element;
+}
+
+const RECEIPT_NUMBER = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 12 });
+const HYPERLIQUID_EXPLORER = 'https://app.hyperliquid-testnet.xyz/explorer/tx/';
+
+function mountOrderReceipt() {
+  const trigger = el('button', {
+    className: 'receipt-trigger',
+    type: 'button',
+    textContent: 'View last order receipt',
+    hidden: true,
+  });
+  const result = el('p', { className: 'receipt-result' });
+  const rows = el('dl');
+  const close = el('button', { type: 'button', textContent: 'Close' });
+  close.setAttribute('autofocus', '');
+  const actions = el('div', { className: 'receipt-actions' }, [close]);
+  const dialog = el('dialog', { className: 'receipt' }, [
+    el('h2', { id: 'order-receipt-title', textContent: 'Order receipt' }),
+    result,
+    rows,
+    actions,
+  ]);
+  dialog.setAttribute('aria-labelledby', 'order-receipt-title');
+
+  const open = () => {
+    if (!dialog.open) dialog.showModal();
+  };
+  trigger.addEventListener('click', open);
+  close.addEventListener('click', () => dialog.close());
+
+  return {
+    dialog,
+    trigger,
+    show(fill: OrderFill, venue: Venue, symbol: string) {
+      const binance = venue === 'binance';
+      const currency = binance ? 'USDT' : 'USDC';
+      const receipt = fill.receipt;
+      result.textContent = fill.partial ? 'Partially filled' : 'Filled';
+      const entries: [string, string][] = [
+        ['Venue', binance ? 'Binance Spot Testnet' : 'Hyperliquid Testnet'],
+        ['Market', binance ? fill.pair : `${symbol} perp`],
+        ['Quantity', `${RECEIPT_NUMBER.format(fill.qty)} ${symbol}`],
+        ['Average price', `${RECEIPT_NUMBER.format(fill.avgPrice)} ${currency}`],
+        [binance ? 'Spent' : 'Notional', `${RECEIPT_NUMBER.format(fill.quoteSpent)} ${currency}`],
+      ];
+      if (receipt) entries.push(['Order ID', receipt.orderId]);
+      if (receipt?.executedAt !== undefined) {
+        entries.push(['Executed at', new Date(receipt.executedAt).toISOString()]);
+      }
+      if (binance && receipt?.tradeIds?.length) {
+        entries.push(['Trade IDs', receipt.tradeIds.join(', ')]);
+      }
+      rows.replaceChildren(
+        ...entries.flatMap(([label, value]) => [
+          el('dt', { textContent: label }),
+          el('dd', { textContent: value }),
+        ]),
+      );
+      const hashes = binance
+        ? []
+        : (receipt?.transactionHashes ?? []).filter((hash) => EXPLORER_HASH.test(hash));
+      const links = hashes.map((hash, index) =>
+        el('a', {
+          href: HYPERLIQUID_EXPLORER + hash,
+          target: '_blank',
+          rel: 'noopener noreferrer',
+          textContent:
+            hashes.length === 1 ? 'View on Explorer' : `View fill ${index + 1} on Explorer`,
+        }),
+      );
+      actions.replaceChildren(close, ...links);
+      trigger.hidden = false;
+      open();
+      close.focus();
+    },
+  };
 }
 
 function svg(tag: string, attrs: Record<string, string>): SVGElement {
@@ -281,6 +375,7 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
       document.createTextNode(' ' + action),
     ]);
 
+  const receipt = mountOrderReceipt();
   root.replaceChildren(
     el('main', { className: 'panel' }, [
       el('header', {}, [
@@ -291,6 +386,7 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
         status,
       ]),
       notice,
+      receipt.trigger,
       section('Transcript', [transcript]),
       form,
       section('Recent cards', [historyList, emptyHistory, shareStatus]),
@@ -317,6 +413,7 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
         }),
       ]),
     ]),
+    receipt.dialog,
   );
 
   let sayHandler: ((text: string) => void) | null = null;
@@ -471,6 +568,7 @@ export function mountPhoneScreen(root: HTMLElement, options: PhoneOptions): Phon
       const chart = quote?.spark ? sparkChart(quote.spark, directionOf(quote.changePercent)) : null;
       tile.quoteSlot.replaceChildren(...(chart ? [chart] : []), quoteLine(quote));
     },
+    showOrderReceipt: receipt.show,
     onShare(handler) {
       shareHandler = handler;
     },

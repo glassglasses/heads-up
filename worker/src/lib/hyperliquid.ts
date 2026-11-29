@@ -95,23 +95,27 @@ export function signTestnetAction(
 }
 
 export interface HyperliquidClient {
-  info<T>(body: Record<string, unknown>): Promise<T>;
+  info<T>(body: Record<string, unknown>, timeoutMs?: number): Promise<T>;
   exchange<T>(body: Record<string, unknown>): Promise<T>;
 }
 
 export function createHyperliquidClient(fetcher: typeof fetch): HyperliquidClient {
-  const post = async <T>(path: string, body: Record<string, unknown>): Promise<T> => {
+  const post = async <T>(
+    path: string,
+    body: Record<string, unknown>,
+    timeoutMs = UPSTREAM_TIMEOUT_MS,
+  ): Promise<T> => {
     const res = await fetcher(`${HL_TESTNET_URL}${path}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) throw new Error(`hyperliquid ${path} ${res.status}`);
     return (await res.json()) as T;
   };
   return {
-    info: (body) => post('/info', body),
+    info: (body, timeoutMs) => post('/info', body, timeoutMs),
     exchange: (body) => post('/exchange', body),
   };
 }
